@@ -28,6 +28,7 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
    - **Linux:** `tar xzf BugiProximityVoice-linux-x64.tar.gz && ./BugiProximityVoice`
 3. Oyunda sunucuya gir. Numara programa kendiliğinden gelir; **Kaydet ve bağlan** de, Discord'da çıkan pencerede izin ver. Bir kez yapılır.
 4. Ses kanalına gir. Program oynarken açık kalsın.
+5. Discord'da Ayarlar > Oyun İçi Arayüz'ü kapat; açık kalırsa konuşanın gerçek adını oyunda gösterir.
 
 Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar. Oyundayken "Ses kanalı" satırı açmayanların adını gösterir.
 
@@ -45,9 +46,9 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 ## Ne yapar, ne yapmaz
 
 - Oyuna dokunmaz: yalnız kendi klasöründeki metin dosyalarını okur ve yazar.
-- Yalnız **senin** duyduğun sesi değiştirir, kimsenin mikrofonuna dokunmaz. Kapanınca Discord eski haline döner.
+- Yalnız **senin** duyduğun sesi değiştirir, başkasının mikrofonuna dokunmaz. Oyunda susturma tuşuna basarsan **senin** Discord mikrofonunu ya da kulaklığını kapatır, tekrar basınca açar. Kapanınca Discord eski haline döner.
 - Dışarıdan kimse bağlanamaz: port açmaz, bilgisayarlar birbirine bağlanmaz.
-- Ses dinlemez, kaydetmez. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
+- Ses dinlemez, kaydetmez; kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
 - Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
 - Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\BugiProximityVoice` ya da `~/.config/BugiProximityVoice`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
 
@@ -65,9 +66,10 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 
 | Dosya | Yazan | İçerik |
 |---|---|---|
-| `discord.txt` | Bugi Proximity Voice Chat, 2 saniyede bir | `discord_no unix_zaman` |
+| `discord.txt` | Bugi Proximity Voice Chat, 2 saniyede bir | `discord_no unix_zaman kanal_no` (kanalda değilse `0`) |
+| `konusan.txt` | Bugi Proximity Voice Chat, değişince | `0` ve o an konuşanların `discord_no`'ları, boşlukla ayrılmış |
 | `uygulama.txt` | Oyun, isteğe bağlı | sunucunun Client ID'si; programda kullanıcı onaylar |
-| `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yon` |
+| `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yon`; isteğe bağlı `ben mikrofon kulaklik` satırı (1 = kapalı) |
 
 `seviye` 0-100, `yon` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.
 
