@@ -23,7 +23,7 @@ api = http.server.HTTPServer(("127.0.0.1", 0), Api); threading.Thread(target=api
 if WIN:
     import ctypes, win32con, win32event, win32file, win32gui, win32pipe, win32process, win32service, win32ui
     from PIL import Image
-    BORU, VERI = f"sahte-{os.getpid()}-", os.path.join(D, "veri"); os.makedirs(VERI)
+    BORU, OYUN = f"sahte-{os.getpid()}-", f"ys_oyun_{os.getpid()}"; VERI = os.path.join(D, "oyun", "garrysmod", "data", "bugi_voice"); os.makedirs(VERI)
     open(os.path.join(AYAR, "uygulama.txt"), "w").write(NO)
 
     def kabul():
@@ -72,7 +72,7 @@ def sahte():
 
 
 threading.Thread(target=sahte, daemon=True).start()
-ortam = dict(os.environ, BUGI_VOICE_TEST="|".join([BORU, f"http://127.0.0.1:{api.server_port}", VERI if WIN else "", AYAR]), HOME=D, XDG_RUNTIME_DIR=D)
+ortam = dict(os.environ, BUGI_VOICE_TEST="|".join([BORU, f"http://127.0.0.1:{api.server_port}", "?" + OYUN if WIN else "", AYAR]), HOME=D, XDG_RUNTIME_DIR=D)
 kaldi = 0
 
 
@@ -138,6 +138,12 @@ try:
         yazdi("Client ID"); girdi("12"); bak("yanlis numara kabul edilmez", yazdi("17-20 haneli"))
         os.makedirs(VERI, exist_ok=True); open(os.path.join(VERI, "uygulama.txt"), "w").write(NO); girdi("")
         bak("sunucunun verdigi numara Enter ile onaylanir", bekle(lambda: os.path.exists(os.path.join(AYAR, "uygulama.txt")) and open(os.path.join(AYAR, "uygulama.txt")).read() == NO))
+    if WIN:
+        # Steam kaydinda bulunmayan oyun: program bekler, oyun acilinca klasorunu surecten bulur
+        bak("oyun bulunamayinca soyler, Discord'a gitmez", bekle(lambda: os.path.exists(os.path.join(AYAR, "kayit.txt")) and "Garry's Mod'u aç" in kayit()) and not komut); resim("oyun_yok.png")
+        os.makedirs(os.path.join(D, "oyun", "bin")); shutil.copy(os.path.join(os.environ["WINDIR"], "System32", "cmd.exe"), os.path.join(D, "oyun", "bin", OYUN + ".exe"))
+        oyun = subprocess.Popen([os.path.join(D, "oyun", "bin", OYUN + ".exe"), "/k"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        bak("oyun acilinca klasoru kendi bulur", bekle(lambda: len(govde) == 1))
     bekle(lambda: len(govde) == 1); resim("ret.png")
     bak("reddedilen giris sebebiyle gosterilir ve kendiliginden tekrar sormaz", tekrar() and len(govde) == 1)
     bak("ben dosyasi yazilir", bekle(lambda: os.path.exists(os.path.join(VERI, "discord.txt")) and open(os.path.join(VERI, "discord.txt")).read().startswith(BEN + " ")))
@@ -205,6 +211,7 @@ try:
         bak("sunucunun verdigi numara kutuya gelir, onaysiz baglanmaz", bekle(lambda: masada(kutu) == NO) and not os.path.exists(os.path.join(AYAR, "uygulama.txt"))); resim("kurulum.png")
 finally:
     if not bitti(hp, 0): oldur(hp); bitti(hp, 5)
+    if WIN and "oyun" in globals(): oyun.kill(); oyun.wait()
     if kaldi and cikti: print("".join(cikti))
     time.sleep(0.3); shutil.rmtree(D, ignore_errors=True)
 print("SONUC:", "KALDI" if kaldi else "GECTI", flush=True); os._exit(1 if kaldi else 0)

@@ -1,4 +1,4 @@
-// Linux: ayni kopru, terminalden
+﻿// Linux: ayni kopru, terminalden
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -47,7 +47,7 @@ static class Uc
     static void Main()
     {
         bool ilk;
-        using (new Mutex(true, "BugiProximityVoice", out ilk))
+        using (new Mutex(true, Kopru.Kilit, out ilk))
         {
             if (!ilk) { Console.WriteLine("Bugi Proximity Voice Chat zaten açık."); return; }
             Action<PosixSignalContext> kapat = c => { c.Cancel = true; Durdur(); Environment.Exit(0); };

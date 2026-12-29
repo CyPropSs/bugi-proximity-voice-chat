@@ -125,7 +125,7 @@ class Pencere : Form
     static void Main()
     {
         bool ilk;
-        using (new Mutex(true, "BugiProximityVoice", out ilk))
+        using (new Mutex(true, Kopru.Kilit, out ilk))
         {
             if (!ilk) { MessageBox.Show("Bugi Proximity Voice Chat zaten açık.", "Bugi Proximity Voice Chat"); return; }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;

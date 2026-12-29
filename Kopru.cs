@@ -27,7 +27,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyVersion("0.6.1.0")]
 
 static class Json
 {
@@ -216,7 +216,8 @@ class Kopru
     public volatile bool Beklemede;
 
     readonly string id;
-    readonly string boru = "discord-ipc-", api = "https://discord.com/api", veri, tokenYolu, kayitYolu;
+    readonly string boru = "discord-ipc-", api = "https://discord.com/api", tokenYolu, kayitYolu;
+    string veri;
     string ben, kanal = "";
     int[] sus = { 0, 0 };       // oyundan kapatilan mikrofon ve kulaklik
     readonly HashSet<string> konusan = new HashSet<string>();
@@ -225,14 +226,16 @@ class Kopru
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
     Dictionary<string, int[]> oyunda;       // oyunun son listesi, oyunda degilken null
 
-    // Yalniz test.py icin: "boru|api|veri klasoru|ayar klasoru"
+    // Yalniz test.py icin: "boru|api|veri klasoru ya da ?oyun sureci|ayar klasoru"
     static readonly string[] deneme = (Environment.GetEnvironmentVariable("BUGI_VOICE_TEST") ?? "").Split('|');
+
+    // Ayni anda tek kopya calisir; test, kullanicinin acik programina takilmaz
+    public static readonly string Kilit = "BugiProximityVoice" + (deneme.Length == 4 ? deneme[0] : "");
 
     public Kopru(string id)
     {
         this.id = id;
         if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; }
-        veri = VeriKlasoru();
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
@@ -261,7 +264,28 @@ class Kopru
         using (var r = new StreamReader(f)) return r.ReadToEnd();
     }
 
-    static string VeriKlasoru() { return deneme.Length == 4 && deneme[2] != "" ? deneme[2] : OyunKlasoru(); }
+    static string VeriKlasoru()
+    {
+        if (deneme.Length < 4 || deneme[2] == "") return AcikOyun("gmod_win64", "gmod", "hl2", "hl2_linux") ?? OyunKlasoru();
+        return deneme[2][0] == '?' ? AcikOyun(deneme[2].Substring(1)) : deneme[2];
+    }
+
+    // Acik oyunun kendi klasoru: Steam kaydi eksik ya da oyun baska yerde olsa da dogrudur
+    static string AcikOyun(params string[] adlar)
+    {
+        foreach (string ad in adlar)
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(ad))
+                using (p)
+                {
+                    string d = null;
+                    try { d = Path.GetDirectoryName(p.MainModule.FileName); }
+                    catch (System.ComponentModel.Win32Exception) { }        // oyun yonetici olarak acilmis
+                    catch (InvalidOperationException) { }                   // o arada kapanmis
+                    for (; d != null; d = Path.GetDirectoryName(d))
+                        if (Directory.Exists(Path.Combine(d, "garrysmod", "data"))) return Path.Combine(d, "garrysmod", "data", "bugi_voice");
+                }
+        return null;
+    }
 
     // Oyun sunucusunun verdigi uygulama numarasi; kullanici onaylamadan kullanilmaz
     public static string OyundakiNo()
@@ -327,7 +351,12 @@ class Kopru
 
     void Oturum()
     {
-        if (veri == null) throw new IzinHatasi("Garry's Mod klasörü bulunamadı");
+        while ((veri = VeriKlasoru()) == null)
+        {
+            Durum(0, 0, "Garry's Mod'u aç, kendiliğinden bağlanacak");
+            Thread.Sleep(1000);
+            if (Kapan) return;
+        }
         Directory.CreateDirectory(veri);
         string benDosya = Path.Combine(veri, "discord.txt");
         kanal = "";
