@@ -6,7 +6,7 @@ from urllib.parse import parse_qs
 WIN = os.name == "nt"; EXE = os.path.abspath(sys.argv[1]); RESIM = sys.argv[2] if len(sys.argv) > 2 else None
 D = tempfile.mkdtemp(prefix="ys_"); AYAR = os.path.join(D, "ayar"); os.makedirs(AYAR)
 NO, BEN, A, B, C, UZAK = "123456789012345678", "900000000000000001", "900000000000000002", "900000000000000003", "900000000000000004", "900000000000000005"
-komut, govde, baglanti, cikti, sus, reddet = [], [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
+komut, govde, baglanti, cikti, sus, olay, reddet = [], [], [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
 
 
 class Api(http.server.BaseHTTPRequestHandler):
@@ -60,10 +60,12 @@ def sahte():
                 if op == 0: komut.append(("EL", o)); yolla({"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1}}); continue
                 if op == 4: komut.append(("PONG", o)); continue
                 if sus: continue        # donmus Discord
-                komut.append((o["cmd"], o["args"])); y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
+                komut.append((o["cmd"], o["args"], o.get("evt")))
+                while olay: e, k = olay.pop(0); yolla({"cmd": "DISPATCH", "evt": e, "data": {"user_id": k}})
+                y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
                 if o["cmd"] == "AUTHORIZE": y["data"] = {"code": "KOD"}
                 if o["cmd"] == "AUTHENTICATE": yolla({"t": 7, "a": [1, "x"]}, 3); y["data"] = {"user": {"id": BEN, "username": "deneme"}}
-                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"name": "Murder Odası", "voice_states": [{"nick": n, "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (UZAK, "Veli"))]}
+                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"id": "77", "name": "Murder Odası", "voice_states": [{"nick": n, "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (UZAK, "Veli"))]}
                 if o["cmd"] == "SET_USER_VOICE_SETTINGS" and o["args"]["user_id"] in reddet: y.update(evt="ERROR", data={"message": "yok"})
                 yolla(y)
         except Exception: kapat()
@@ -168,6 +170,17 @@ try:
         try: ses(f"{A} 80 -50")
         except PermissionError: hata += 1
     bak("oyunun yazmasini engellemez, ses ziplamaz", hata == 0 and not setler(A, n), (hata, setler(A, n)[:2]))
+    # Konusan simgesi ve oyundan susturma
+    def konusan(): return open(os.path.join(VERI, "konusan.txt")).read().split()[1:]
+    bak("konusma olaylarina abone olunur", {x[2] for x in komut if x[0] == "SUBSCRIBE" and x[1] == {"channel_id": "77"}} == {"SPEAKING_START", "SPEAKING_STOP"})
+    olay += [("SPEAKING_START", A), ("SPEAKING_START", B)]; bak("konusanlar oyuna yazilir", bekle(lambda: sorted(konusan()) == [A, B], 4), konusan())
+    olay.append(("SPEAKING_STOP", A)); bak("susan silinir", bekle(lambda: konusan() == [B], 4), konusan())
+    def ayar(): return [x[1] for x in komut if x[0] == "SET_VOICE_SETTINGS"]
+    bak("dokunulmadikca Discord mikrofonuna karisilmaz", ayar() == [])
+    ses("ben 1 0", f"{A} 80 -50"); bak("oyundan mikrofon kapanir", bekle(lambda: ayar()[-1:] == [{"mute": True, "deaf": False}], 1.5), ayar())
+    ses("ben 0 1", f"{A} 80 -50"); bak("oyundan kulaklik kapanir", bekle(lambda: ayar()[-1:] == [{"mute": False, "deaf": True}], 1.5))
+    ses(f"{A} 80 -50"); bak("geri acilir", bekle(lambda: ayar()[-1:] == [{"mute": False, "deaf": False}], 1.5) and len(ayar()) == 3)
+    bak("kanalda oldugu oyuna bildirilir", bekle(lambda: open(os.path.join(VERI, "discord.txt")).read().endswith(" 77"), 4))
     bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
     bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
     ses(f"{A} 80 -50", zaman=time.time() - 60)
@@ -180,9 +193,9 @@ try:
     bak("izin yeniden sorulmaz", sum(x[0] == "AUTHORIZE" for x in komut) == 2 and len(govde) == 2)
     yol = os.path.join(AYAR, "token.dat")
     bak("izin baskasina acik degil", b"TOK" not in open(yol, "rb").read() if WIN else os.stat(yol).st_mode & 0o777 == 0o600)
-    ses(f"{A} 20 0"); bekle(lambda: son(A)["volume"] == 20); kapat(hp)
+    ses("ben 1 0", f"{A} 20 0"); bekle(lambda: son(A)["volume"] == 20); kapat(hp)
     bak("kapatinca program biter", bitti(hp, 6))
-    bak("kapanirken sesler normale doner", son(A)["volume"] == 100 and not os.path.exists(os.path.join(VERI, "discord.txt")))
+    bak("kapanirken sesler ve mikrofon normale doner", son(A)["volume"] == 100 and ayar()[-1] == {"mute": False, "deaf": False} and konusan() == [] and not os.path.exists(os.path.join(VERI, "discord.txt")))
     if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere))
     if WIN:
         open(os.path.join(VERI, "uygulama.txt"), "w").write(NO)

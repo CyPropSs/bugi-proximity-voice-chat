@@ -4,6 +4,7 @@
 // Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -26,7 +27,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.6.0.0")]
 
 static class Json
 {
@@ -43,6 +44,7 @@ static class Json
         if (o is string[] d) return new JsonArray(Array.ConvertAll(d, x => (JsonNode)x));
         if (o is int i) return i;
         if (o is double f) return f;
+        if (o is bool b) return b;
         return (string)o;
     }
 
@@ -73,7 +75,10 @@ class IzinHatasi : Exception { public IzinHatasi(string m) : base(m) { } }
 class Boru : IDisposable
 {
     readonly Stream s;
-    int sure = 10000;       // Discord bu kadar ms susarsa donmus sayilir, yeniden baglanilir
+    // Okuma ayri is parcaciginda: "su kisi konusuyor" olaylari biz komut yollamadan da gelir
+    readonly BlockingCollection<Sozluk> gelen = new BlockingCollection<Sozluk>();
+    volatile Exception hata;
+    public Action<string, string> Olay = delegate { };      // olay adi, kisi
 
     public Boru(string ad)
     {
@@ -108,8 +113,7 @@ class Boru : IDisposable
         BitConverter.GetBytes(op).CopyTo(c, 0);
         BitConverter.GetBytes(v.Length).CopyTo(c, 4);
         v.CopyTo(c, 8);
-        s.Write(c, 0, c.Length);
-        s.Flush();
+        lock (gelen) { s.Write(c, 0, c.Length); s.Flush(); }
     }
 
     byte[] Al(int n)
@@ -117,10 +121,9 @@ class Boru : IDisposable
         var b = new byte[n];
         for (int i = 0; i < n; )
         {
-            var t = s.ReadAsync(b, i, n - i);
-            try { if (!t.Wait(sure)) { s.Dispose(); throw new IOException("Discord yanıt vermiyor, yeniden bağlanılıyor"); } }
-            catch (AggregateException) { throw new IOException("Discord bağlantısı kapandı"); }
-            int k = t.Result;
+            int k;
+            try { k = s.ReadAsync(b, i, n - i).Result; }
+            catch (Exception) { throw new IOException("Discord bağlantısı kapandı"); }
             if (k <= 0) throw new IOException("Discord bağlantısı kapandı");
             i += k;
         }
@@ -129,8 +132,34 @@ class Boru : IDisposable
 
     public void Selam(string id)
     {
+        new Thread(Dinle) { IsBackground = true }.Start();
         Yaz(0, new Sozluk { { "v", 1 }, { "client_id", id } });
-        Oku();      // READY
+        Siradaki(10000);      // READY
+    }
+
+    void Dinle()
+    {
+        try
+        {
+            while (true)
+            {
+                var o = Oku();
+                if (Al(o, "cmd") == "DISPATCH" && Al(o, "evt") != "READY") Olay(Al(o, "evt"), Al(o, "data", "user_id"));
+                else gelen.Add(o);
+            }
+        }
+        catch (Exception e) { hata = e; }
+        gelen.CompleteAdding();
+    }
+
+    // Discord bu kadar ms susarsa donmus sayilir, yeniden baglanilir
+    Sozluk Siradaki(int ms)
+    {
+        Sozluk o;
+        if (gelen.TryTake(out o, ms)) return o;
+        if (gelen.IsCompleted) throw hata;
+        s.Dispose();
+        throw new IOException("Discord yanıt vermiyor, yeniden bağlanılıyor");
     }
 
     Sozluk Oku()
@@ -149,14 +178,15 @@ class Boru : IDisposable
     }
 
     // Komutu yollar, ayni nonce ile gelen yaniti bekler. Hata yanitinda evt = "ERROR".
-    public Sozluk Sor(string cmd, Sozluk args)
+    public Sozluk Sor(string cmd, Sozluk args, string evt = null)
     {
-        sure = cmd == "AUTHORIZE" ? Timeout.Infinite : 10000;     // izin penceresinde kullanici beklenir
         string nonce = Guid.NewGuid().ToString();
-        Yaz(1, new Sozluk { { "cmd", cmd }, { "args", args }, { "nonce", nonce } });
+        var istek = new Sozluk { { "cmd", cmd }, { "args", args }, { "nonce", nonce } };
+        if (evt != null) istek["evt"] = evt;
+        Yaz(1, istek);
         while (true)
         {
-            var o = Oku();
+            var o = Siradaki(cmd == "AUTHORIZE" ? Timeout.Infinite : 10000);     // izin penceresinde kullanici beklenir
             if (Al(o, "nonce") == nonce) return o;
         }
     }
@@ -187,7 +217,9 @@ class Kopru
 
     readonly string id;
     readonly string boru = "discord-ipc-", api = "https://discord.com/api", veri, tokenYolu, kayitYolu;
-    string ben;
+    string ben, kanal = "";
+    int[] sus = { 0, 0 };       // oyundan kapatilan mikrofon ve kulaklik
+    readonly HashSet<string> konusan = new HashSet<string>();
     // Kisi -> son uygulanan (seviye, yon); hata verenler bir sure sonra yeniden denenir
     readonly Dictionary<string, int[]> uygulanan = new Dictionary<string, int[]>();
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
@@ -298,9 +330,12 @@ class Kopru
         if (veri == null) throw new IzinHatasi("Garry's Mod klasörü bulunamadı");
         Directory.CreateDirectory(veri);
         string benDosya = Path.Combine(veri, "discord.txt");
+        kanal = "";
+        sus = new[] { 0, 0 };
         Durum(0, 0, "Discord aranıyor");
         using (var b = new Boru(boru))
         {
+            b.Olay = Konusma;
             b.Selam(id);
             ben = GirisYap(b);
             uygulanan.Clear();
@@ -311,9 +346,10 @@ class Kopru
                 while (!Kapan)
                 {
                     DateTime t = DateTime.UtcNow;
-                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi()); sonBen = t; }
+                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal)); sonBen = t; }
                     // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
-                    if ((t - sonKanal).TotalSeconds > 5) { Kanal(b); sonKanal = t; }
+                    if ((t - sonKanal).TotalSeconds > 2 && Kanal(b)) sonBen = DateTime.MinValue;
+                    if ((t - sonKanal).TotalSeconds > 2) sonKanal = t;
                     Uygula(b);
                     Thread.Sleep(20);
                 }
@@ -321,6 +357,8 @@ class Kopru
             finally
             {
                 try { File.Delete(benDosya); } catch (IOException) { }
+                KonusanSil();
+                try { Sustur(b, 0, 0); } catch (Exception) { }
                 try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100, 0); } catch (Exception) { }
             }
         }
@@ -329,11 +367,44 @@ class Kopru
     // Oyun ayni anda okuyor olabilir; bir tur kacsa sonraki yazar.
     static void Dosya(string yol, string s) { try { File.WriteAllText(yol, s); } catch (IOException) { } }
 
-    void Kanal(Boru b)
+    // Oyun konusanin basinda simge gosterir: konusan.txt "0" ve o an konusanlarin numaralari (bos dosya = yazim surerken okundu)
+    void Konusma(string olay, string kisi)
+    {
+        lock (konusan)
+        {
+            if (olay == "SPEAKING_START" ? !konusan.Add(kisi) : olay != "SPEAKING_STOP" || !konusan.Remove(kisi)) return;
+            Dosya(Path.Combine(veri, "konusan.txt"), "0 " + string.Join(" ", konusan));
+        }
+    }
+
+    void KonusanSil() { lock (konusan) { konusan.Clear(); Dosya(Path.Combine(veri, "konusan.txt"), "0"); } }
+
+    // Oyunda M / N: gercekten Discord'da kapatilir. Oyunda hic dokunulmadiysa Discord'daki ayara karisilmaz.
+    void Sustur(Boru b, int mik, int kulak)
+    {
+        if (sus[0] == mik && sus[1] == kulak) return;
+        sus = new[] { mik, kulak };
+        b.Sor("SET_VOICE_SETTINGS", new Sozluk { { "mute", mik == 1 }, { "deaf", kulak == 1 } });
+    }
+
+    // Kanal degistiyse true
+    bool Kanal(Boru b)
     {
         var o = b.Sor("GET_SELECTED_VOICE_CHANNEL", new Sozluk());
-        string ad = Boru.Al(o, "data", "name");
-        if (ad == "") { Durum(1, 2, "Bir ses kanalına gir"); return; }
+        string ad = Boru.Al(o, "data", "name"), yeni = Boru.Al(o, "data", "id");
+        bool degisti = yeni != kanal;
+        if (degisti)
+        {
+            foreach (string olay in new[] { "SPEAKING_START", "SPEAKING_STOP" })
+            {
+                if (kanal != "") b.Sor("UNSUBSCRIBE", new Sozluk { { "channel_id", kanal } }, olay);
+                if (yeni != "") b.Sor("SUBSCRIBE", new Sozluk { { "channel_id", yeni } }, olay);
+            }
+            kanal = yeni;
+            KonusanSil();
+        }
+        if (yeni == "") { Durum(1, 2, "Bir ses kanalına gir"); return degisti; }
+        if (ad == "") ad = "Özel arama";
         // Kanalda olup oyunun listesinde olmayan: programi acmamis ya da oyunda degil; onu herkes her yerden duyar
         var yok = new List<string>();
         var kisiler = Boru.Bul(o, "data", "voice_states") as IList;
@@ -345,12 +416,14 @@ class Kopru
             }
         if (yok.Count == 0) Durum(1, 1, ad);
         else Durum(1, 0, "Programı açmayan: " + string.Join(", ", yok));
+        return degisti;
     }
 
     void Uygula(Boru b)
     {
         var yeni = new Dictionary<string, int[]>();
         bool acik = false;
+        int mik = 0, kulak = 0;
         try
         {
             string yol = Path.Combine(veri, "ses.txt"), metin = Oku(yol);
@@ -363,6 +436,7 @@ class Kopru
                 for (int i = 1; i < satir.Length; i++)
                 {
                     Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3}) (-?\d{1,3})$");
+                    if (satir[i].StartsWith("ben ") && satir[i].Length == 7) { mik = satir[i][4] == '1' ? 1 : 0; kulak = satir[i][6] == '1' ? 1 : 0; }
                     if (m.Success) yeni[m.Groups[1].Value] = new[] { Math.Min(int.Parse(m.Groups[2].Value), 100), Math.Max(-100, Math.Min(100, int.Parse(m.Groups[3].Value))) };
                 }
                 acik = true;
@@ -374,6 +448,7 @@ class Kopru
         catch (IOException) { return; }     // oyun tam o an yaziyor
 
         oyunda = acik ? yeni : null;
+        Sustur(b, mik, kulak);
         // Listeden dusen (oyundan cikan) kisi normale doner
         foreach (string k in new List<string>(uygulanan.Keys))
             if (!yeni.ContainsKey(k) && Ayarla(b, k, 100, 0)) uygulanan.Remove(k);
