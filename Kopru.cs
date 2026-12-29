@@ -1,0 +1,418 @@
+﻿// Yakin Ses: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
+// Oyun     -> yakinses/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100..100)"
+// Yakin Ses -> yakinses/discord.txt "discord_no unix_zaman"
+// Windows'ta derle.bat (C# 5), Linux'ta YakinSes.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+#if NET
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+#else
+using System.IO.Pipes;
+using System.Web.Script.Serialization;
+#endif
+using Sozluk = System.Collections.Generic.Dictionary<string, object>;
+
+[assembly: AssemblyTitle("Yakın Ses")]
+[assembly: AssemblyProduct("YakinSes")]
+[assembly: AssemblyDescription("Discord için mesafeli konuşma")]
+[assembly: AssemblyCopyright("MIT, github.com/CyPropSs/yakin-ses")]
+[assembly: AssemblyVersion("0.1.0.0")]
+
+static class Json
+{
+#if NET
+    public static string Yaz(Sozluk o) { return Dugum(o).ToJsonString(); }
+    static JsonNode Dugum(object o)
+    {
+        if (o is Sozluk s)
+        {
+            var n = new JsonObject();
+            foreach (var k in s) n[k.Key] = Dugum(k.Value);
+            return n;
+        }
+        if (o is string[] d) return new JsonArray(Array.ConvertAll(d, x => (JsonNode)x));
+        if (o is int i) return i;
+        if (o is double f) return f;
+        return (string)o;
+    }
+
+    public static Sozluk Oku(string s) { using (var d = JsonDocument.Parse(s)) return Cevir(d.RootElement) as Sozluk; }
+    static object Cevir(JsonElement e)
+    {
+        if (e.ValueKind == JsonValueKind.Null) return null;
+        if (e.ValueKind != JsonValueKind.Object) return e.ToString();
+        var o = new Sozluk();
+        foreach (var p in e.EnumerateObject()) o[p.Name] = Cevir(p.Value);
+        return o;
+    }
+#else
+    public static string Yaz(Sozluk o) { return new JavaScriptSerializer().Serialize(o); }
+    public static Sozluk Oku(string s) { return new JavaScriptSerializer().Deserialize<Sozluk>(s); }
+#endif
+}
+
+// Kullanici bir sey yapmadan duzelmeyecek hata: pencerede "Tekrar dene" beklenir, pes pese izin penceresi acilmaz.
+class IzinHatasi : Exception { public IzinHatasi(string m) : base(m) { } }
+
+class Boru : IDisposable
+{
+    readonly Stream s;
+
+    public Boru(string ad)
+    {
+#if NET
+        // Discord'un kendi arama sirasi: ilk tanimli klasor. Flatpak ve snap surumleri bunun alt klasorunu kullanir.
+        string d = "/tmp";
+        foreach (string k in new[] { "TEMP", "TMP", "TMPDIR", "XDG_RUNTIME_DIR" })
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(k))) d = Environment.GetEnvironmentVariable(k);
+        foreach (string alt in new[] { "", "app/com.discordapp.Discord", "snap.discord" })
+            for (int i = 0; i < 10; i++)
+            {
+                var p = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try { p.Connect(new UnixDomainSocketEndPoint(Path.Combine(d, alt, ad + i))); s = new NetworkStream(p, true); return; }
+                catch (Exception) { p.Dispose(); }
+            }
+#else
+        for (int i = 0; i < 10; i++)
+        {
+            var p = new NamedPipeClientStream(".", ad + i, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try { p.Connect(150); s = p; return; }
+            catch (Exception) { p.Dispose(); }
+        }
+#endif
+        throw new IOException("Discord açık değil");
+    }
+
+    void Yaz(int op, Sozluk o) { Yaz(op, Encoding.UTF8.GetBytes(Json.Yaz(o))); }
+
+    void Yaz(int op, byte[] v)
+    {
+        byte[] c = new byte[8 + v.Length];
+        BitConverter.GetBytes(op).CopyTo(c, 0);
+        BitConverter.GetBytes(v.Length).CopyTo(c, 4);
+        v.CopyTo(c, 8);
+        s.Write(c, 0, c.Length);
+        s.Flush();
+    }
+
+    byte[] Al(int n)
+    {
+        var b = new byte[n];
+        for (int i = 0; i < n; )
+        {
+            int k = s.Read(b, i, n - i);
+            if (k <= 0) throw new IOException("Discord bağlantısı kapandı");
+            i += k;
+        }
+        return b;
+    }
+
+    public void Selam(string id)
+    {
+        Yaz(0, new Sozluk { { "v", 1 }, { "client_id", id } });
+        Oku();      // READY
+    }
+
+    Sozluk Oku()
+    {
+        while (true)
+        {
+            byte[] b = Al(8);
+            int op = BitConverter.ToInt32(b, 0), n = BitConverter.ToInt32(b, 4);
+            if (n < 0 || n > 16 << 20) throw new IOException("Discord'dan bozuk yanıt");
+            byte[] v = Al(n);
+            if (op == 3) { Yaz(4, v); continue; }
+            var o = Json.Oku(Encoding.UTF8.GetString(v)) ?? new Sozluk();
+            if (op == 2) throw new IzinHatasi("Discord bağlantıyı reddetti: " + Al(o, "message"));
+            return o;
+        }
+    }
+
+    // Komutu yollar, ayni nonce ile gelen yaniti bekler. Hata yanitinda evt = "ERROR".
+    public Sozluk Sor(string cmd, Sozluk args)
+    {
+        string nonce = Guid.NewGuid().ToString();
+        Yaz(1, new Sozluk { { "cmd", cmd }, { "args", args }, { "nonce", nonce } });
+        while (true)
+        {
+            var o = Oku();
+            if (Al(o, "nonce") == nonce) return o;
+        }
+    }
+
+    public static string Al(Sozluk o, params string[] yol)
+    {
+        object x = o;
+        foreach (string k in yol)
+        {
+            var d = x as Sozluk;
+            if (d == null || !d.TryGetValue(k, out x)) return "";
+        }
+        return x == null ? "" : x.ToString();
+    }
+
+    public void Dispose() { s.Dispose(); }
+}
+
+class Kopru
+{
+    public volatile bool Kapan;
+    public readonly AutoResetEvent Dene = new AutoResetEvent(false);
+    public readonly string[] Metin = { "Aranıyor", "Bekleniyor", "Bekleniyor" };
+    public readonly int[] Renk = { 0, 0, 0 };       // 0 bekliyor, 1 tamam, 2 hata
+    public volatile bool Beklemede;
+
+    readonly string id, boru = "discord-ipc-", api = "https://discord.com/api", veri, tokenYolu;
+    // Kisi -> son uygulanan (seviye, yon); hata verenler bir sure sonra yeniden denenir
+    readonly Dictionary<string, int[]> uygulanan = new Dictionary<string, int[]>();
+    readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
+
+    // Yalniz test.py icin: "boru|api|veri klasoru|ayar klasoru"
+    static readonly string[] deneme = (Environment.GetEnvironmentVariable("YAKINSES_TEST") ?? "").Split('|');
+
+    public Kopru(string id)
+    {
+        this.id = id;
+        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; veri = deneme[2] == "" ? OyunKlasoru() : deneme[2]; }
+        else veri = OyunKlasoru();
+        tokenYolu = AyarDosyasi("token.dat");
+    }
+
+    static string AyarDosyasi(string ad)
+    {
+        string t = deneme.Length == 4 ? deneme[3] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YakinSes");
+        Directory.CreateDirectory(t);
+        return Path.Combine(t, ad);
+    }
+
+    // Uygulama numarasi (Client ID); gizli degildir
+    public static bool NoGecerli(string s) { return Regex.IsMatch(s ?? "", @"^\d{17,20}$"); }
+    public static void NoKaydet(string s) { File.WriteAllText(AyarDosyasi("uygulama.txt"), s); }
+    public static string KayitliNo()
+    {
+        string y = AyarDosyasi("uygulama.txt"), s = File.Exists(y) ? File.ReadAllText(y).Trim() : "";
+        return NoGecerli(s) ? s : null;
+    }
+
+    static string OyunKlasoru()
+    {
+        var yollar = new List<string>();
+#if NET
+        string ev = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (string y in new[] { ".steam/steam", ".local/share/Steam", ".var/app/com.valvesoftware.Steam/.local/share/Steam", "snap/steam/common/.local/share/Steam" })
+            yollar.Add(Path.Combine(ev, y));
+#else
+        string steam = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;
+        if (steam != null) yollar.Add(steam);
+#endif
+        foreach (string y in yollar.ToArray())
+        {
+            string vdf = Path.Combine(y, "steamapps", "libraryfolders.vdf");
+            if (File.Exists(vdf))
+                foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"")) yollar.Add(m.Groups[1].Value.Replace(@"\\", @"\"));
+        }
+        foreach (string y in yollar)
+        {
+            string d = Path.Combine(y, "steamapps", "common", "GarrysMod", "garrysmod", "data");
+            if (Directory.Exists(d)) return Path.Combine(d, "yakinses");
+        }
+        return null;
+    }
+
+    void Durum(int i, int renk, string m) { Metin[i] = m; Renk[i] = renk; }
+    static long Simdi() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds; }
+
+    public void Calis()
+    {
+        while (!Kapan)
+        {
+            try { Oturum(); }
+            catch (IzinHatasi e)
+            {
+                Durum(0, 2, e.Message);
+                Beklemede = true;
+                Dene.WaitOne();
+                Beklemede = false;
+            }
+            catch (Exception e) { Durum(0, 2, e.Message); Durum(1, 0, "Bekleniyor"); }
+            for (int i = 0; i < 15 && !Kapan; i++) Thread.Sleep(200);
+        }
+    }
+
+    void Oturum()
+    {
+        if (veri == null) throw new IzinHatasi("Garry's Mod klasörü bulunamadı");
+        Directory.CreateDirectory(veri);
+        string benDosya = Path.Combine(veri, "discord.txt");
+        Durum(0, 0, "Discord aranıyor");
+        using (var b = new Boru(boru))
+        {
+            b.Selam(id);
+            string ben = GirisYap(b);
+            uygulanan.Clear();
+            bekle.Clear();
+            try
+            {
+                DateTime sonBen = DateTime.MinValue, sonKanal = DateTime.MinValue;
+                while (!Kapan)
+                {
+                    DateTime t = DateTime.UtcNow;
+                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi()); sonBen = t; }
+                    // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
+                    if ((t - sonKanal).TotalSeconds > 5) { Kanal(b); sonKanal = t; }
+                    Uygula(b);
+                    Thread.Sleep(200);
+                }
+            }
+            finally
+            {
+                try { File.Delete(benDosya); } catch (IOException) { }
+                try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100, 0); } catch (Exception) { }
+            }
+        }
+    }
+
+    // Oyun ayni anda okuyor olabilir; bir tur kacsa sonraki yazar.
+    static void Dosya(string yol, string s) { try { File.WriteAllText(yol, s); } catch (IOException) { } }
+
+    void Kanal(Boru b)
+    {
+        var o = b.Sor("GET_SELECTED_VOICE_CHANNEL", new Sozluk());
+        string ad = Boru.Al(o, "data", "name");
+        if (ad == "") Durum(1, 2, "Bir ses kanalına gir");
+        else Durum(1, 1, ad);
+    }
+
+    void Uygula(Boru b)
+    {
+        var yeni = new Dictionary<string, int[]>();
+        try
+        {
+            string[] satir = File.ReadAllLines(Path.Combine(veri, "ses.txt"));
+            long z;
+            if (satir.Length > 0 && long.TryParse(satir[0], out z) && Math.Abs(Simdi() - z) < 10)
+            {
+                for (int i = 1; i < satir.Length; i++)
+                {
+                    Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3}) (-?\d{1,3})$");
+                    if (m.Success) yeni[m.Groups[1].Value] = new[] { Math.Min(int.Parse(m.Groups[2].Value), 100), Math.Max(-100, Math.Min(100, int.Parse(m.Groups[3].Value))) };
+                }
+                Durum(2, 1, "Oyunda, " + yeni.Count + " kişinin sesi ayarlanıyor");
+            }
+            else Durum(2, 0, "Sunucuya girmen bekleniyor");
+        }
+        catch (FileNotFoundException) { Durum(2, 0, "Sunucuya girmen bekleniyor"); }
+        catch (IOException) { return; }     // oyun tam o an yaziyor
+
+        // Listeden dusen (oyundan cikan) kisi normale doner
+        foreach (string k in new List<string>(uygulanan.Keys))
+            if (!yeni.ContainsKey(k) && Ayarla(b, k, 100, 0)) uygulanan.Remove(k);
+        foreach (var k in yeni)
+        {
+            int[] e;
+            DateTime t;
+            if (bekle.TryGetValue(k.Key, out t) && t > DateTime.UtcNow) continue;
+            // Kucuk farklar duyulmaz; sessize gecis ve sessizden cikis her zaman uygulanir
+            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e[0] - k.Value[0]) < 4 && Math.Abs(e[1] - k.Value[1]) < 12 && (e[0] == 0) == (k.Value[0] == 0)) continue;
+            if (Ayarla(b, k.Key, k.Value[0], k.Value[1])) uygulanan[k.Key] = k.Value;
+            else bekle[k.Key] = DateTime.UtcNow.AddSeconds(5);
+        }
+    }
+
+    bool Ayarla(Boru b, string kisi, int seviye, int yon)
+    {
+        double p = yon / 100.0 * 0.8;       // tam yanda bile diger kulak biraz duyar
+        var o = b.Sor("SET_USER_VOICE_SETTINGS", new Sozluk {
+            { "user_id", kisi }, { "volume", seviye },
+            { "pan", new Sozluk { { "left", p > 0 ? 1 - p : 1.0 }, { "right", p < 0 ? 1 + p : 1.0 } } } });
+        return Boru.Al(o, "evt") != "ERROR";
+    }
+
+    // ------------------------------------------------------------ Discord izni
+    string GirisYap(Boru b)
+    {
+        string token = KayitliToken();
+        if (token == null)
+        {
+            Durum(0, 0, "Discord'da açılan pencereden izin ver");
+            // PKCE: programin icinde gizli anahtar yok, kodu yalniz bu dogrulayiciyi bilen kullanabilir
+            var r = new byte[32];
+            using (var g = RandomNumberGenerator.Create()) g.GetBytes(r);
+            string dogrula = Base64Url(r), ozet;
+            using (var h = SHA256.Create()) ozet = Base64Url(h.ComputeHash(Encoding.ASCII.GetBytes(dogrula)));
+            var o = b.Sor("AUTHORIZE", new Sozluk { { "client_id", id }, { "scopes", new[] { "rpc", "rpc.voice.read", "rpc.voice.write" } }, { "code_challenge", ozet }, { "code_challenge_method", "S256" } });
+            string kod = Boru.Al(o, "data", "code");
+            if (kod == "") throw new IzinHatasi("İzin alınamadı: " + Boru.Al(o, "data", "message"));
+            token = TokenAl("grant_type=authorization_code&redirect_uri=http%3A%2F%2Flocalhost&code_verifier=" + dogrula + "&code=" + Uri.EscapeDataString(kod));
+        }
+        var c = b.Sor("AUTHENTICATE", new Sozluk { { "access_token", token } });
+        string ben = Boru.Al(c, "data", "user", "id");
+        if (ben == "")
+        {
+            File.Delete(tokenYolu);
+            throw new IOException("Oturum yenileniyor");
+        }
+        Durum(0, 1, "Bağlı: " + Boru.Al(c, "data", "user", "username"));
+        return ben;
+    }
+
+    static string Base64Url(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+
+#if NET
+    // Linux'ta ortak bir sifreleme servisi yok; dosyayi yalniz bu kullanici okuyabilir
+    static byte[] Coz(byte[] b) { return b; }
+    static void TokenYaz(string yol, byte[] b)
+    {
+        using (var f = new FileStream(yol, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite })) f.Write(b, 0, b.Length);
+    }
+#else
+    static byte[] Coz(byte[] b) { return ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser); }
+    static void TokenYaz(string yol, byte[] b) { File.WriteAllBytes(yol, ProtectedData.Protect(b, null, DataProtectionScope.CurrentUser)); }
+#endif
+
+    string KayitliToken()
+    {
+        if (!File.Exists(tokenYolu)) return null;
+        try
+        {
+            // uygulama no | bitis | erisim | yenileme
+            string[] p = Encoding.UTF8.GetString(Coz(File.ReadAllBytes(tokenYolu))).Split('|');
+            if (p[0] != id) return null;
+            if (long.Parse(p[1]) > Simdi() + 3600) return p[2];
+            return TokenAl("grant_type=refresh_token&refresh_token=" + Uri.EscapeDataString(p[3]));
+        }
+        catch (Exception) { return null; }      // bozuk ya da iptal edilmis: yeniden izin istenir
+    }
+
+    string TokenAl(string govde)
+    {
+        try
+        {
+            using (var w = new WebClient())
+            {
+                w.Headers[HttpRequestHeader.ContentType] = "application/x-www-form-urlencoded";
+                string y = w.UploadString(api + "/oauth2/token", govde + "&client_id=" + id);
+                var o = Json.Oku(y);
+                string kayit = id + "|" + (Simdi() + long.Parse(Boru.Al(o, "expires_in"))) + "|" + Boru.Al(o, "access_token") + "|" + Boru.Al(o, "refresh_token");
+                TokenYaz(tokenYolu, Encoding.UTF8.GetBytes(kayit));
+                return Boru.Al(o, "access_token");
+            }
+        }
+        catch (WebException e)
+        {
+            if (e.Response == null) throw new IOException("İnternete ulaşılamadı");
+            string y;
+            using (var o = new StreamReader(e.Response.GetResponseStream())) y = o.ReadToEnd();
+            throw new IzinHatasi("Discord girişi reddetti: " + (y.Length > 120 ? y.Substring(0, 120) : y));
+        }
+    }
+}

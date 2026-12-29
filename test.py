@@ -1,0 +1,167 @@
+"""Yakin Ses testi: sahte Discord (named pipe / unix soketi + token sunucusu). Gercek Discord'a ve oyuna dokunmaz.
+Kullanim: python test.py <program> [resim klasoru]     Windows'ta pywin32 ve Pillow ister, pencere gizli masaustunde acilir."""
+import base64, hashlib, http.server, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
+from urllib.parse import parse_qs
+
+WIN = os.name == "nt"; EXE = os.path.abspath(sys.argv[1]); RESIM = sys.argv[2] if len(sys.argv) > 2 else None
+D = tempfile.mkdtemp(prefix="ys_"); AYAR = os.path.join(D, "ayar"); os.makedirs(AYAR)
+NO, BEN, A, B, C = "123456789012345678", "900000000000000001", "900000000000000002", "900000000000000003", "900000000000000004"
+komut, govde, baglanti, cikti, reddet = [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
+
+
+class Api(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        govde.append({k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()})
+        ilk = len(govde) == 1       # ilk deneme reddedilir
+        v = json.dumps({"error": "invalid_grant"} if ilk else {"access_token": "TOK", "refresh_token": "YEN", "expires_in": 604800}).encode()
+        self.send_response(400 if ilk else 200); self.send_header("Content-Length", str(len(v))); self.end_headers(); self.wfile.write(v)
+    def log_message(self, *_): pass
+
+
+api = http.server.HTTPServer(("127.0.0.1", 0), Api); threading.Thread(target=api.serve_forever, daemon=True).start()
+
+if WIN:
+    import ctypes, win32con, win32event, win32file, win32gui, win32pipe, win32process, win32service, win32ui
+    from PIL import Image
+    BORU, VERI = f"sahte-{os.getpid()}-", os.path.join(D, "veri"); os.makedirs(VERI)
+    open(os.path.join(AYAR, "uygulama.txt"), "w").write(NO)
+
+    def kabul():
+        h = win32pipe.CreateNamedPipe(rf"\\.\pipe\{BORU}0", win32pipe.PIPE_ACCESS_DUPLEX, 0, 1, 65536, 65536, 0, None)
+        win32pipe.ConnectNamedPipe(h, None)
+        return lambda n: win32file.ReadFile(h, n)[1], lambda b: win32file.WriteFile(h, b), lambda: win32file.CloseHandle(h), lambda: win32pipe.DisconnectNamedPipe(h)
+else:
+    # Flatpak Discord'un soket yeri ve ikinci diskteki Steam kitapligi: ikisini de program kendisi bulmali
+    BORU, KIT = "discord-ipc-", os.path.join(D, "disk2"); VERI = os.path.join(KIT, "steamapps/common/GarrysMod/garrysmod/data/yakinses")
+    os.makedirs(os.path.dirname(VERI)); os.makedirs(os.path.join(D, ".steam/steam/steamapps")); os.makedirs(os.path.join(D, "app/com.discordapp.Discord"))
+    open(os.path.join(D, ".steam/steam/steamapps/libraryfolders.vdf"), "w").write(f'"libraryfolders"\n{{\n"0"\n{{\n"path"\t\t"{KIT}"\n}}\n}}')
+    dinle = socket.socket(socket.AF_UNIX); dinle.bind(os.path.join(D, "app/com.discordapp.Discord/discord-ipc-0")); dinle.listen()
+
+    def kabul():
+        s, _ = dinle.accept()
+        def al(n):
+            b = s.recv(n)
+            if not b: raise OSError
+            return b
+        return al, s.sendall, s.close, lambda: s.shutdown(socket.SHUT_RDWR)
+
+
+def sahte():
+    while True:
+        oku, yaz, kapat, kes = kabul(); baglanti.append(kes)
+        def al(n):
+            b = b""
+            while len(b) < n: b += oku(n - len(b))
+            return b
+        def yolla(o, op=1): v = json.dumps(o).encode(); yaz(struct.pack("<ii", op, len(v)) + v)
+        try:
+            while True:
+                op, n = struct.unpack("<ii", al(8)); o = json.loads(al(n))
+                if op == 0: komut.append(("EL", o)); yolla({"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1}}); continue
+                if op == 4: komut.append(("PONG", o)); continue
+                komut.append((o["cmd"], o["args"])); y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
+                if o["cmd"] == "AUTHORIZE": y["data"] = {"code": "KOD"}
+                if o["cmd"] == "AUTHENTICATE": yolla({"t": 7, "a": [1, "x"]}, 3); y["data"] = {"user": {"id": BEN, "username": "deneme"}}
+                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"name": "Murder Odası", "voice_states": []}
+                if o["cmd"] == "SET_USER_VOICE_SETTINGS" and o["args"]["user_id"] in reddet: y.update(evt="ERROR", data={"message": "yok"})
+                yolla(y)
+        except Exception: kapat()
+
+
+threading.Thread(target=sahte, daemon=True).start()
+ortam = dict(os.environ, YAKINSES_TEST="|".join([BORU, f"http://127.0.0.1:{api.server_port}", VERI if WIN else "", AYAR]), HOME=D, XDG_RUNTIME_DIR=D)
+kaldi = 0
+
+
+def bak(ad, ok, ek=""):
+    global kaldi; kaldi += not ok; print("gecti" if ok else "KALDI", ad, ek, flush=True)
+def bekle(f, sn=8):
+    t = time.time()
+    while time.time() - t < sn:
+        if f(): return True
+        time.sleep(0.05)
+    return False
+def setler(k, n=0): return [x[1] for x in komut[n:] if x[0] == "SET_USER_VOICE_SETTINGS" and x[1]["user_id"] == k]
+def son(k): s = setler(k); return s[-1] if s else {"volume": None, "pan": None}
+def ses(*satir, zaman=None): open(os.path.join(VERI, "ses.txt"), "w").write("\n".join([str(int(zaman or time.time())), *satir]))
+
+if WIN:
+    masa = win32service.CreateDesktop("yakinses_gizli", 0, win32con.GENERIC_ALL, None)
+    def masada(f):
+        # Masaustu degisimi yalniz penceresi olmayan yeni bir is parcaciginda olur
+        s = []
+        def g(): masa.SetThreadDesktop(); s.append(f())
+        t = threading.Thread(target=g); t.start(); t.join(); return s[0]
+    def pencere(): return win32gui.FindWindow(None, "Yakın Ses")
+    def ac():
+        si = win32process.STARTUPINFO(); si.lpDesktop = r"WinSta0\yakinses_gizli"
+        return win32process.CreateProcess(None, f'"{EXE}"', None, None, False, win32con.CREATE_UNICODE_ENVIRONMENT, ortam, D, si)[0]
+    def bitti(h, sn): return win32event.WaitForSingleObject(h, int(sn * 1000)) == 0
+    def oldur(h): win32process.TerminateProcess(h, 1)
+    def tekrar():
+        def g():
+            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if win32gui.GetWindowText(h) == "Tekrar dene" and win32gui.IsWindowVisible(h) else None, None)
+            if d: win32gui.PostMessage(d[0], win32con.BM_CLICK, 0, 0)
+            return bool(d)
+        return bekle(lambda: masada(g))
+    def kapat(_): masada(lambda: win32gui.PostMessage(pencere(), win32con.WM_CLOSE, 0, 0))
+    def resim(ad):
+        if not RESIM: return
+        def g():
+            h = pencere(); x, y, r, b = win32gui.GetWindowRect(h); w, q = r - x, b - y
+            dc = win32ui.CreateDCFromHandle(win32gui.GetWindowDC(h)); m = dc.CreateCompatibleDC(); bm = win32ui.CreateBitmap(); bm.CreateCompatibleBitmap(dc, w, q); m.SelectObject(bm)
+            ctypes.windll.user32.PrintWindow(h, m.GetSafeHdc(), 2); Image.frombuffer("RGB", (w, q), bm.GetBitmapBits(True), "raw", "BGRX", 0, 1).save(os.path.join(RESIM, ad))
+        os.makedirs(RESIM, exist_ok=True); time.sleep(0.6); masada(g)
+else:
+    def ac():
+        p = subprocess.Popen([EXE], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf8", env=ortam, cwd=D)
+        def oku():
+            while (k := p.stdout.read(1)): cikti.append(k)
+        threading.Thread(target=oku, daemon=True).start(); return p
+    def yazdi(s): return bekle(lambda: s in "".join(cikti))
+    def girdi(s): hp.stdin.write(s + "\n"); hp.stdin.flush()
+    def bitti(p, sn):
+        try: p.wait(sn); return True
+        except subprocess.TimeoutExpired: return False
+    def oldur(p): p.kill()
+    def tekrar(): ok = yazdi("invalid_grant") and yazdi("Tekrar denemek"); girdi(""); return ok
+    def kapat(p): p.send_signal(signal.SIGINT)
+    def resim(ad): pass
+
+hp = ac()
+try:
+    if not WIN:
+        yazdi("Client ID"); girdi("12"); bak("yanlis numara kabul edilmez", yazdi("17-20 haneli")); girdi(NO)
+    bekle(lambda: len(govde) == 1); resim("ret.png")
+    bak("reddedilen giris sebebiyle gosterilir ve kendiliginden tekrar sormaz", tekrar() and len(govde) == 1)
+    bak("ben dosyasi yazilir", bekle(lambda: os.path.exists(os.path.join(VERI, "discord.txt")) and open(os.path.join(VERI, "discord.txt")).read().startswith(BEN + " ")))
+    izin, g = [x[1] for x in komut if x[0] == "AUTHORIZE"][-1], govde[-1]
+    ozet = base64.urlsafe_b64encode(hashlib.sha256(g["code_verifier"].encode()).digest()).rstrip(b"=").decode()
+    bak("PKCE dogru, gizli anahtar yok", izin["code_challenge"] == ozet and izin["code_challenge_method"] == "S256" and len(g["code_verifier"]) >= 43 and "client_secret" not in g and g["client_id"] == NO)
+    bak("yalniz gereken izinler istenir", izin["scopes"] == ["rpc", "rpc.voice.read", "rpc.voice.write"] and g["code"] == "KOD" and g["redirect_uri"] == "http://localhost")
+    bak("ping aynen yanitlanir", bekle(lambda: ("PONG", {"t": 7, "a": [1, "x"]}) in komut))
+    ses(f"{A} 50 0", f"{B} 0 100", f"{C} 30 0", "123 50 0", f"{A} 999 5 fazla")
+    bak("mesafe sese doner", bekle(lambda: son(A)["volume"] == 50) and son(A)["pan"] == {"left": 1, "right": 1}, son(A))
+    bak("uzaktaki susar, sagdaki sagdan gelir", bekle(lambda: son(B)["volume"] == 0) and son(B)["pan"]["left"] < 0.3 and son(B)["pan"]["right"] == 1, son(B))
+    n = len(komut); ses(f"{A} 51 0", f"{B} 0 100", f"{C} 30 0"); time.sleep(1)
+    bak("kucuk fark ve hatali kisi komut yagdirmaz", len(setler(A, n)) == 0 and len(setler(C, n)) <= 1)
+    ses(f"{A} 80 -50"); t = time.time()
+    bak("degisiklik hizli uygulanir", bekle(lambda: son(A)["volume"] == 80, 1.5), f"{time.time() - t:.2f} sn")
+    bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
+    resim("pencere.png")
+    ses(f"{A} 80 -50", zaman=time.time() - 60)
+    bak("oyun kapaninca herkes normale doner", bekle(lambda: son(A)["volume"] == 100))
+    ses(f"{A} 40 0"); n = len(baglanti); baglanti[-1]()
+    bak("Discord kapanip acilinca yeniden baglanir", bekle(lambda: len(baglanti) > n and son(A)["volume"] == 40, 12))
+    bak("izin yeniden sorulmaz", sum(x[0] == "AUTHORIZE" for x in komut) == 2 and len(govde) == 2)
+    yol = os.path.join(AYAR, "token.dat")
+    bak("izin baskasina acik degil", b"TOK" not in open(yol, "rb").read() if WIN else os.stat(yol).st_mode & 0o777 == 0o600)
+    ses(f"{A} 40 0"); kapat(hp)
+    bak("kapatinca program biter", bitti(hp, 6))
+    bak("kapanirken sesler normale doner", son(A)["volume"] == 100 and not os.path.exists(os.path.join(VERI, "discord.txt")))
+    if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere)); resim("kurulum.png")
+finally:
+    if not bitti(hp, 0): oldur(hp); bitti(hp, 5)
+    if kaldi and cikti: print("".join(cikti))
+    time.sleep(0.3); shutil.rmtree(D, ignore_errors=True)
+print("SONUC:", "KALDI" if kaldi else "GECTI", flush=True); os._exit(1 if kaldi else 0)

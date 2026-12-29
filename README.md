@@ -1,0 +1,70 @@
+# Yakın Ses
+
+Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyunda uzaklaşan kişinin sesi kısılır, yaklaşınca açılır, sağındaysa sağdan gelir. TeamSpeak sunucusu kiralamak gerekmez.
+
+![Yakın Ses penceresi](resim/pencere.png)
+
+*English: proximity voice for Discord. A game writes per-player volume and pan to a text file, this small program applies them through Discord's official local RPC. Windows and Linux. The interface is in Turkish. See [the file format](#kendi-oyununa-bağla) to connect another game.*
+
+> **Deneme sürümü.** Testler sahte bir Discord'a karşı koşuyor; gerçek Discord'la henüz denenmedi. Sorun çıkarsa [Issues](../../issues) kısmına yaz.
+
+## Kurulum
+
+### Grubu kuran kişi (bir kez)
+
+1. [Discord Developer Portal](https://discord.com/developers/applications)'da **New Application** de, bir ad ver.
+2. **OAuth2** sayfasında:
+   - **Client ID**'yi kopyala.
+   - **Redirects** bölümüne `http://localhost` ekle.
+   - **Public Client**'ı aç ve kaydet. (Açmazsan Discord izni haftada bir yeniden sorulur.)
+3. **App Testers** sayfasından oynayacak kişileri ekle, en fazla 50 kişi. Bu, Discord'un onaysız uygulamalara koyduğu sınır.
+4. Client ID'yi arkadaşlarına yolla. Gizli bir bilgi değildir. **Client Secret'ı kimseye verme**, program onu hiç istemez.
+
+### Oynayan herkes
+
+1. Discord'dan gelen tester davetini kabul et.
+2. [Releases](../../releases) sayfasından programı indir ve aç:
+   - **Windows:** `YakinSes.exe`
+   - **Linux:** `tar xzf YakinSes-linux-x64.tar.gz && ./YakinSes`
+3. Client ID'yi yapıştır, Discord'da çıkan pencerede izin ver.
+4. Ses kanalına gir, oyuna gir. Program oynarken açık kalsın.
+
+Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar.
+
+## Windows "bilinmeyen yayımcı" diyor
+
+Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu uyarıyı gösterir. "Ek bilgi > Yine de çalıştır" ile açılır. Bize güvenmek zorunda değilsin:
+
+- **Kendin derle.** Windows'ta bir şey kurmadan `derle.bat`'a çift tıkla, bir saniye sürer.
+- **Doğrula.** Releases'taki dosyaları GitHub'ın sunucusu bu koddan üretir ve kaydını tutar: `gh attestation verify YakinSes.exe -R CyPropSs/yakin-ses`
+
+## Ne yapar, ne yapmaz
+
+- Oyuna dokunmaz: yalnız bir metin dosyası okur ve bir tane yazar.
+- Yalnız **senin** duyduğun sesi değiştirir, kimsenin mikrofonuna dokunmaz. Kapanınca Discord eski haline döner.
+- Ses dinlemez, kaydetmez. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
+- Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
+- Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\YakinSes` ya da `~/.config/YakinSes`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
+
+Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istemciler desteklenmez.
+
+## Derleme
+
+- **Windows:** `derle.bat`
+- **Linux:** [.NET 10 SDK](https://dotnet.microsoft.com/download) ile `dotnet publish -o cikti`
+- **Test:** `python test.py YakinSes.exe` ya da `python3 test.py cikti/YakinSes`
+
+## Kendi oyununa bağla
+
+Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/yakinses/` içinde iki dosyayla konuşur:
+
+| Dosya | Yazan | İçerik |
+|---|---|---|
+| `discord.txt` | Yakın Ses, 2 saniyede bir | `discord_no unix_zaman` |
+| `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yon` |
+
+`seviye` 0-100, `yon` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.
+
+## Lisans
+
+[MIT](LICENSE)
