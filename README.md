@@ -18,11 +18,11 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
    - **Redirects** bölümüne `http://localhost` ekle.
    - **Public Client**'ı aç ve kaydet. (Açmazsan Discord izni haftada bir yeniden sorulur.)
 3. **App Testers** sayfasından oynayacak kişileri ekle, en fazla 50 kişi. Bu, Discord'un onaysız uygulamalara koyduğu sınır.
-4. Client ID'yi oyunda `!bugi` > **Konuşma** > **Discord uygulama numarası** kutusuna yaz. Sunucuya giren herkesin programına kendiliğinden gider. (Ya da arkadaşlarına elle yolla.) Gizli bir bilgi değildir. **Client Secret'ı kimseye verme**, program onu hiç istemez.
+4. Client ID'yi oyunda F1 (ya da `!bugi`) > **Konuşma** > **Discord uygulama numarası** kutusuna yaz. Sunucuya giren herkesin programına kendiliğinden gider. (Ya da arkadaşlarına elle yolla.) Gizli bir bilgi değildir. **Client Secret'ı kimseye verme**, program onu hiç istemez.
 
 ### Oynayan herkes
 
-1. Discord'dan gelen tester davetini kabul et.
+1. Discord hesabının e-postasına gelen tester davetini kabul et.
 2. [Releases](../../releases) sayfasından programı indir ve aç:
    - **Windows:** `BugiProximityVoice.exe`
    - **Linux:** `tar xzf BugiProximityVoice-linux-x64.tar.gz && ./BugiProximityVoice`
