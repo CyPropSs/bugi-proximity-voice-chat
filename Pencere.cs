@@ -24,7 +24,7 @@ class Pencere : Form
 
     public Pencere()
     {
-        Text = "Yakın Ses";
+        Text = "Bugi Proximity Voice Chat";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = Zemin;
         ForeColor = Yazi;
@@ -56,7 +56,7 @@ class Pencere : Form
         kurulum.Controls.Add(no);
         kurulum.Controls.Add(new Label { Text = "Grubu kuran kişiden iste, bir kez yapıştırman yeter.", ForeColor = Soluk, Bounds = new Rectangle(0, 62, 420, 22) });
         var nasil = new LinkLabel { Text = "Grubu ben kuruyorum, numarayı nasıl alırım?", LinkColor = Yazi, ActiveLinkColor = Kan, Bounds = new Rectangle(0, 86, 420, 22) };
-        nasil.LinkClicked += delegate { System.Diagnostics.Process.Start("https://github.com/CyPropSs/yakin-ses#kurulum"); };
+        nasil.LinkClicked += delegate { System.Diagnostics.Process.Start("https://github.com/CyPropSs/bugi-proximity-voice-chat#kurulum"); };
         kurulum.Controls.Add(nasil);
         var kaydet = Dugme("Kaydet ve bağlan", 0, 124, 170);
         kaydet.Click += delegate
@@ -102,7 +102,7 @@ class Pencere : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        using (var f = new Font("Segoe UI Semibold", 15)) TextRenderer.DrawText(e.Graphics, "Yakın Ses", f, new Point(30, 20), Yazi);
+        using (var f = new Font("Segoe UI Semibold", 15)) TextRenderer.DrawText(e.Graphics, "Bugi Proximity Voice Chat", f, new Point(30, 20), Yazi);
         using (var k = new SolidBrush(Kan)) e.Graphics.FillRectangle(k, 20, 24, 4, 24);
     }
 
@@ -125,9 +125,9 @@ class Pencere : Form
     static void Main()
     {
         bool ilk;
-        using (new Mutex(true, "YakinSes", out ilk))
+        using (new Mutex(true, "BugiProximityVoice", out ilk))
         {
-            if (!ilk) { MessageBox.Show("Yakın Ses zaten açık.", "Yakın Ses"); return; }
+            if (!ilk) { MessageBox.Show("Bugi Proximity Voice Chat zaten açık.", "Bugi Proximity Voice Chat"); return; }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

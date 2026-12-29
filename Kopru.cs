@@ -1,7 +1,7 @@
-﻿// Yakin Ses: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
-// Oyun     -> yakinses/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100..100)"
-// Yakin Ses -> yakinses/discord.txt "discord_no unix_zaman"
-// Windows'ta derle.bat (C# 5), Linux'ta YakinSes.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
+﻿// Bugi Proximity Voice Chat: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
+// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100..100)"
+// Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman"
+// Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -22,11 +22,11 @@ using System.Web.Script.Serialization;
 #endif
 using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 
-[assembly: AssemblyTitle("Yakın Ses")]
-[assembly: AssemblyProduct("YakinSes")]
+[assembly: AssemblyTitle("Bugi Proximity Voice Chat")]
+[assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
-[assembly: AssemblyCopyright("MIT, github.com/CyPropSs/yakin-ses")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 static class Json
 {
@@ -194,7 +194,7 @@ class Kopru
     Dictionary<string, int[]> oyunda;       // oyunun son listesi, oyunda degilken null
 
     // Yalniz test.py icin: "boru|api|veri klasoru|ayar klasoru"
-    static readonly string[] deneme = (Environment.GetEnvironmentVariable("YAKINSES_TEST") ?? "").Split('|');
+    static readonly string[] deneme = (Environment.GetEnvironmentVariable("BUGI_VOICE_TEST") ?? "").Split('|');
 
     public Kopru(string id)
     {
@@ -203,12 +203,12 @@ class Kopru
         else veri = OyunKlasoru();
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
-        Dosya(kayitYolu, "Yakın Ses " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
+        Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
     }
 
     static string AyarDosyasi(string ad)
     {
-        string t = deneme.Length == 4 ? deneme[3] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "YakinSes");
+        string t = deneme.Length == 4 ? deneme[3] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BugiProximityVoice");
         Directory.CreateDirectory(t);
         return Path.Combine(t, ad);
     }
@@ -242,7 +242,7 @@ class Kopru
         foreach (string y in yollar)
         {
             string d = Path.Combine(y, "steamapps", "common", "GarrysMod", "garrysmod", "data");
-            if (Directory.Exists(d)) return Path.Combine(d, "yakinses");
+            if (Directory.Exists(d)) return Path.Combine(d, "bugi_voice");
         }
         return null;
     }

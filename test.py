@@ -1,4 +1,4 @@
-"""Yakin Ses testi: sahte Discord (named pipe / unix soketi + token sunucusu). Gercek Discord'a ve oyuna dokunmaz.
+"""Bugi Proximity Voice Chat testi: sahte Discord (named pipe / unix soketi + token sunucusu). Gercek Discord'a ve oyuna dokunmaz.
 Kullanim: python test.py <program> [resim klasoru]     Windows'ta pywin32 ve Pillow ister, pencere gizli masaustunde acilir."""
 import base64, hashlib, http.server, json, os, shutil, signal, socket, struct, subprocess, sys, tempfile, threading, time
 from urllib.parse import parse_qs
@@ -32,7 +32,7 @@ if WIN:
         return lambda n: win32file.ReadFile(h, n)[1], lambda b: win32file.WriteFile(h, b), lambda: win32file.CloseHandle(h), lambda: win32pipe.DisconnectNamedPipe(h)
 else:
     # Flatpak Discord'un soket yeri ve ikinci diskteki Steam kitapligi: ikisini de program kendisi bulmali
-    BORU, KIT = "discord-ipc-", os.path.join(D, "disk2"); VERI = os.path.join(KIT, "steamapps/common/GarrysMod/garrysmod/data/yakinses")
+    BORU, KIT = "discord-ipc-", os.path.join(D, "disk2"); VERI = os.path.join(KIT, "steamapps/common/GarrysMod/garrysmod/data/bugi_voice")
     os.makedirs(os.path.dirname(VERI)); os.makedirs(os.path.join(D, ".steam/steam/steamapps")); os.makedirs(os.path.join(D, "app/com.discordapp.Discord"))
     open(os.path.join(D, ".steam/steam/steamapps/libraryfolders.vdf"), "w").write(f'"libraryfolders"\n{{\n"0"\n{{\n"path"\t\t"{KIT}"\n}}\n}}')
     dinle = socket.socket(socket.AF_UNIX); dinle.bind(os.path.join(D, "app/com.discordapp.Discord/discord-ipc-0")); dinle.listen()
@@ -70,7 +70,7 @@ def sahte():
 
 
 threading.Thread(target=sahte, daemon=True).start()
-ortam = dict(os.environ, YAKINSES_TEST="|".join([BORU, f"http://127.0.0.1:{api.server_port}", VERI if WIN else "", AYAR]), HOME=D, XDG_RUNTIME_DIR=D)
+ortam = dict(os.environ, BUGI_VOICE_TEST="|".join([BORU, f"http://127.0.0.1:{api.server_port}", VERI if WIN else "", AYAR]), HOME=D, XDG_RUNTIME_DIR=D)
 kaldi = 0
 
 
@@ -88,15 +88,15 @@ def kayit(): return open(os.path.join(AYAR, "kayit.txt"), encoding="utf-8-sig").
 def ses(*satir, zaman=None): open(os.path.join(VERI, "ses.txt"), "w").write("\n".join([str(int(zaman or time.time())), *satir]))
 
 if WIN:
-    masa = win32service.CreateDesktop("yakinses_gizli", 0, win32con.GENERIC_ALL, None)
+    masa = win32service.CreateDesktop("bugi_voice_gizli", 0, win32con.GENERIC_ALL, None)
     def masada(f):
         # Masaustu degisimi yalniz penceresi olmayan yeni bir is parcaciginda olur
         s = []
         def g(): masa.SetThreadDesktop(); s.append(f())
         t = threading.Thread(target=g); t.start(); t.join(); return s[0]
-    def pencere(): return win32gui.FindWindow(None, "Yakın Ses")
+    def pencere(): return win32gui.FindWindow(None, "Bugi Proximity Voice Chat")
     def ac():
-        si = win32process.STARTUPINFO(); si.lpDesktop = r"WinSta0\yakinses_gizli"
+        si = win32process.STARTUPINFO(); si.lpDesktop = r"WinSta0\bugi_voice_gizli"
         return win32process.CreateProcess(None, f'"{EXE}"', None, None, False, win32con.CREATE_UNICODE_ENVIRONMENT, ortam, D, si)[0]
     def bitti(h, sn): return win32event.WaitForSingleObject(h, int(sn * 1000)) == 0
     def oldur(h): win32process.TerminateProcess(h, 1)

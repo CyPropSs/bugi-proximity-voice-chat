@@ -1,8 +1,8 @@
-# Yakın Ses
+# Bugi Proximity Voice Chat
 
 Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyunda uzaklaşan kişinin sesi kısılır, yaklaşınca açılır, sağındaysa sağdan gelir. TeamSpeak sunucusu kiralamak gerekmez.
 
-![Yakın Ses penceresi](resim/pencere.png)
+![Bugi Proximity Voice Chat penceresi](resim/pencere.png)
 
 *English: proximity voice for Discord. A game writes per-player volume and pan to a text file, this small program applies them through Discord's official local RPC. Windows and Linux. The interface is in Turkish. See [the file format](#kendi-oyununa-bağla) to connect another game.*
 
@@ -24,8 +24,8 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
 
 1. Discord'dan gelen tester davetini kabul et.
 2. [Releases](../../releases) sayfasından programı indir ve aç:
-   - **Windows:** `YakinSes.exe`
-   - **Linux:** `tar xzf YakinSes-linux-x64.tar.gz && ./YakinSes`
+   - **Windows:** `BugiProximityVoice.exe`
+   - **Linux:** `tar xzf BugiProximityVoice-linux-x64.tar.gz && ./BugiProximityVoice`
 3. Client ID'yi yapıştır, Discord'da çıkan pencerede izin ver.
 4. Ses kanalına gir, oyuna gir. Program oynarken açık kalsın.
 
@@ -33,14 +33,14 @@ Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar,
 
 ### Sorun olursa
 
-Ayar klasöründeki `kayit.txt` son oturumda ne olduğunu yazar (Windows `%AppData%\YakinSes`, Linux `~/.config/YakinSes`). [Issues](../../issues) kısmına yazarken ekle; içinde kanal ve kişi adları olabilir, istemiyorsan sil.
+Ayar klasöründeki `kayit.txt` son oturumda ne olduğunu yazar (Windows `%AppData%\BugiProximityVoice`, Linux `~/.config/BugiProximityVoice`). [Issues](../../issues) kısmına yazarken ekle; içinde kanal ve kişi adları olabilir, istemiyorsan sil.
 
 ## Windows "bilinmeyen yayımcı" diyor
 
 Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu uyarıyı gösterir. "Ek bilgi > Yine de çalıştır" ile açılır. Bize güvenmek zorunda değilsin:
 
 - **Kendin derle.** Windows'ta bir şey kurmadan `derle.bat`'a çift tıkla, bir saniye sürer.
-- **Doğrula.** Releases'taki dosyaları GitHub'ın sunucusu bu koddan üretir ve kaydını tutar: `gh attestation verify YakinSes.exe -R CyPropSs/yakin-ses`
+- **Doğrula.** Releases'taki dosyaları GitHub'ın sunucusu bu koddan üretir ve kaydını tutar: `gh attestation verify BugiProximityVoice.exe -R CyPropSs/bugi-proximity-voice-chat`
 
 ## Ne yapar, ne yapmaz
 
@@ -48,7 +48,7 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 - Yalnız **senin** duyduğun sesi değiştirir, kimsenin mikrofonuna dokunmaz. Kapanınca Discord eski haline döner.
 - Ses dinlemez, kaydetmez. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
 - Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
-- Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\YakinSes` ya da `~/.config/YakinSes`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
+- Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\BugiProximityVoice` ya da `~/.config/BugiProximityVoice`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
 
 Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istemciler desteklenmez.
 
@@ -56,15 +56,15 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 
 - **Windows:** `derle.bat`
 - **Linux:** [.NET 10 SDK](https://dotnet.microsoft.com/download) ile `dotnet publish -o cikti`
-- **Test:** `python test.py YakinSes.exe` ya da `python3 test.py cikti/YakinSes`
+- **Test:** `python test.py BugiProximityVoice.exe` ya da `python3 test.py cikti/BugiProximityVoice`
 
 ## Kendi oyununa bağla
 
-Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/yakinses/` içinde iki dosyayla konuşur:
+Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/bugi_voice/` içinde iki dosyayla konuşur:
 
 | Dosya | Yazan | İçerik |
 |---|---|---|
-| `discord.txt` | Yakın Ses, 2 saniyede bir | `discord_no unix_zaman` |
+| `discord.txt` | Bugi Proximity Voice Chat, 2 saniyede bir | `discord_no unix_zaman` |
 | `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yon` |
 
 `seviye` 0-100, `yon` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.

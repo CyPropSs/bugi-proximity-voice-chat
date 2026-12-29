@@ -45,15 +45,15 @@ static class Uc
     static void Main()
     {
         bool ilk;
-        using (new Mutex(true, "YakinSes", out ilk))
+        using (new Mutex(true, "BugiProximityVoice", out ilk))
         {
-            if (!ilk) { Console.WriteLine("Yakın Ses zaten açık."); return; }
+            if (!ilk) { Console.WriteLine("Bugi Proximity Voice Chat zaten açık."); return; }
             Action<PosixSignalContext> kapat = c => { c.Cancel = true; Durdur(); Environment.Exit(0); };
             using (PosixSignalRegistration.Create(PosixSignal.SIGINT, kapat))
             using (PosixSignalRegistration.Create(PosixSignal.SIGTERM, kapat))
             using (PosixSignalRegistration.Create(PosixSignal.SIGHUP, kapat))
             {
-                Console.WriteLine("Yakın Ses · kapatmak için Ctrl+C");
+                Console.WriteLine("Bugi Proximity Voice Chat · kapatmak için Ctrl+C");
                 Basla(Kopru.KayitliNo() ?? NoSor());
                 var son = new string[3];
                 while (true)
