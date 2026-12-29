@@ -62,9 +62,11 @@ def sahte():
                 if sus: continue        # donmus Discord
                 komut.append((o["cmd"], o["args"], o.get("evt")))
                 while olay: e, k = olay.pop(0); yolla({"cmd": "DISPATCH", "evt": e, "data": {"user_id": k}})
+                if "input" in (o["args"] or {}): continue        # Discord 2.0 bunu bazen yanitsiz birakiyor
                 y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
                 if o["cmd"] == "AUTHORIZE": y["data"] = {"code": "KOD"}
                 if o["cmd"] == "AUTHENTICATE": yolla({"t": 7, "a": [1, "x"]}, 3); y["data"] = {"user": {"id": BEN, "username": "deneme"}}
+                if o["cmd"] == "GET_VOICE_SETTINGS": y["data"] = {"input": {"volume": 72.5}}
                 if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"id": "77", "name": "Murder Odası", "voice_states": [{"nick": n, "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (UZAK, "Veli"))]}
                 if o["cmd"] == "SET_USER_VOICE_SETTINGS" and o["args"]["user_id"] in reddet: y.update(evt="ERROR", data={"message": "yok"})
                 yolla(y)
@@ -85,7 +87,7 @@ def bekle(f, sn=8):
         time.sleep(0.05)
     return False
 def setler(k, n=0): return [x[1] for x in komut[n:] if x[0] == "SET_USER_VOICE_SETTINGS" and x[1]["user_id"] == k]
-def son(k): s = setler(k); return s[-1] if s else {"volume": None, "pan": None}
+def son(k): s = setler(k); return s[-1] if s else {"volume": None}
 def kayit(): return open(os.path.join(AYAR, "kayit.txt"), encoding="utf-8-sig").read()
 def ses(*satir, zaman=None): open(os.path.join(VERI, "ses.txt"), "w").write("\n".join([str(int(zaman or time.time())), *satir]))
 
@@ -153,22 +155,22 @@ try:
     bak("yalniz gereken izinler istenir", izin["scopes"] == ["rpc", "rpc.voice.read", "rpc.voice.write"] and g["code"] == "KOD" and g["redirect_uri"] == "http://localhost")
     bak("ping aynen yanitlanir", bekle(lambda: ("PONG", {"t": 7, "a": [1, "x"]}) in komut))
     ses(f"{A} 50 0", f"{B} 0 100", f"{C} 30 0", "123 50 0", f"{A} 999 5 fazla")
-    bak("mesafe sese doner", bekle(lambda: son(A)["volume"] == 50) and son(A)["pan"] == {"left": 1, "right": 1}, son(A))
-    bak("uzaktaki susar, sagdaki sagdan gelir", bekle(lambda: son(B)["volume"] == 0) and son(B)["pan"]["left"] < 0.3 and son(B)["pan"]["right"] == 1, son(B))
+    bak("mesafe sese doner", bekle(lambda: son(A)["volume"] == 50) and "pan" not in son(A), son(A))
+    bak("uzaktaki susar", bekle(lambda: son(B)["volume"] == 0), son(B))
     n = len(komut); ses(f"{A} 51 0", f"{B} 0 100", f"{C} 30 0"); time.sleep(1)
     bak("kucuk fark ve hatali kisi komut yagdirmaz", len(setler(A, n)) == 0 and len(setler(C, n)) <= 1)
-    # Kafa cevirme: dosyaya yazildigi andan Discord'a komut gidene kadar
+    # Dosyaya yazildigi andan Discord'a komut gidene kadar
     sure = []
     for v in range(10, 90, 8):
-        ses(f"{A} 70 {v}"); t = time.time(); sol = 1 - v / 100 * 0.8
-        while abs(son(A)["pan"]["left"] - sol) > 0.01 and time.time() - t < 1: time.sleep(0.002)
+        ses(f"{A} {v} 0"); t = time.time()
+        while son(A)["volume"] != v and time.time() - t < 1: time.sleep(0.002)
         sure.append(time.time() - t); time.sleep(0.15)
-    bak("ses aninda yer degistirir", sum(sure) / len(sure) < 0.1, f"ortalama {sum(sure) / len(sure) * 1000:.0f} ms, en cok {max(sure) * 1000:.0f} ms")
+    bak("ses aninda degisir", sum(sure) / len(sure) < 0.1, f"ortalama {sum(sure) / len(sure) * 1000:.0f} ms, en cok {max(sure) * 1000:.0f} ms")
     n = len(komut); t = time.time()
     with open(os.path.join(VERI, "ses.txt"), "r+b", buffering=0) as f:      # oyun dosyayi acik tutar, kisalan metni bos satirla orter
         while time.time() - t < 2:
-            f.seek(0); f.write(f"{int(time.time())}\n{A} 70 {int(time.time() * 400) % 200 - 100}".encode().ljust(80, b"\n")); time.sleep(0.02)
-    bak("surekli donunce saniyede en fazla 10 komut", 8 <= len(setler(A, n)) <= 22, f"{len(setler(A, n)) / 2:.0f}/sn")
+            f.seek(0); f.write(f"{int(time.time())}\n{A} {int(time.time() * 400) % 60 + 20} 0".encode().ljust(80, b"\n")); time.sleep(0.02)
+    bak("surekli degisince saniyede en fazla 10 komut", 8 <= len(setler(A, n)) <= 22, f"{len(setler(A, n)) / 2:.0f}/sn")
     ses(f"{A} 80 -50"); bekle(lambda: son(A)["volume"] == 80)
     # Oyun ayni dosyaya surekli yazar: ne yazmasi engellensin ne de yarim okunan dosya herkesi 100e dondursun
     n = len(komut); hata = 0; t = time.time()
@@ -181,12 +183,17 @@ try:
     bak("konusma olaylarina abone olunur", {x[2] for x in komut if x[0] == "SUBSCRIBE" and x[1] == {"channel_id": "77"}} == {"SPEAKING_START", "SPEAKING_STOP"})
     olay += [("SPEAKING_START", A), ("SPEAKING_START", B)]; bak("konusanlar oyuna yazilir", bekle(lambda: sorted(konusan()) == [A, B], 4), konusan())
     olay.append(("SPEAKING_STOP", A)); bak("susan silinir", bekle(lambda: konusan() == [B], 4), konusan())
-    def ayar(): return [x[1] for x in komut if x[0] == "SET_VOICE_SETTINGS"]
+    def ayar(): return [x[1] for x in komut if x[0] == "SET_VOICE_SETTINGS" and "mute" in x[1]]
     bak("dokunulmadikca Discord mikrofonuna karisilmaz", ayar() == [])
     ses("ben 1 0", f"{A} 80 -50"); bak("oyundan mikrofon kapanir", bekle(lambda: ayar()[-1:] == [{"mute": True, "deaf": False}], 1.5), ayar())
     ses("ben 0 1", f"{A} 80 -50"); bak("oyundan kulaklik kapanir", bekle(lambda: ayar()[-1:] == [{"mute": False, "deaf": True}], 1.5))
     ses(f"{A} 80 -50"); bak("geri acilir", bekle(lambda: ayar()[-1:] == [{"mute": False, "deaf": False}], 1.5) and len(ayar()) == 3)
-    bak("kanalda oldugu oyuna bildirilir", bekle(lambda: open(os.path.join(VERI, "discord.txt")).read().endswith(" 77"), 4))
+    # Bas konus: mikrofon seviyesiyle, Discord'un susturma sesi cikmadan
+    def girdi(): return [x[1]["input"]["volume"] for x in komut if x[0] == "SET_VOICE_SETTINGS" and "input" in x[1]]
+    n = len(ayar()); ses("ben 0 0", "kapi 1", f"{A} 80 0"); bak("bas konus: tusa basmayinca mikrofon kisilir", bekle(lambda: girdi() == [0], 1.5), girdi())
+    t = time.time(); ses("ben 0 0", f"{A} 80 0"); ok = bekle(lambda: girdi() == [0, 72.5], 1.5); bak("basinca kullanicinin kendi seviyesine doner, susturma kullanilmaz", ok and len(ayar()) == n and time.time() - t < 0.3, (girdi(), round(time.time() - t, 2)))
+    ses("ben 0 0", "kapi 1", f"{A} 80 0"); bekle(lambda: len(girdi()) == 3); ses(f"{A} 80 0", zaman=time.time() - 60); bak("oyundan cikinca mikrofon geri gelir", bekle(lambda: girdi()[-1] == 72.5, 3), girdi()); ses(f"{A} 80 0")
+    bak("kanalda oldugu oyuna bildirilir", bekle(lambda: open(os.path.join(VERI, "discord.txt")).read().endswith(" 77 7"), 4))
     bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
     bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
     ses(f"{A} 80 -50", zaman=time.time() - 60)

@@ -1,11 +1,13 @@
 ﻿// Bugi Proximity Voice Chat: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
-// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100..100)"
-// Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman"
+// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100)"
+// Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman kanal_no surum"
+// Sag-sol yon yok: Discord, SET_USER_VOICE_SETTINGS'teki "pan"i artik uygulamiyor (discord-api-docs #3960)
 // Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
 using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Reflection;
@@ -27,7 +29,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.6.2.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
 
 static class Json
 {
@@ -105,9 +107,9 @@ class Boru : IDisposable
         throw new IOException("Discord açık değil");
     }
 
-    void Yaz(int op, Sozluk o) { Yaz(op, Encoding.UTF8.GetBytes(Json.Yaz(o))); }
+    public void Yaz(int op, Sozluk o) { Yaz(op, Encoding.UTF8.GetBytes(Json.Yaz(o))); }
 
-    void Yaz(int op, byte[] v)
+    public void Yaz(int op, byte[] v)
     {
         byte[] c = new byte[8 + v.Length];
         BitConverter.GetBytes(op).CopyTo(c, 0);
@@ -220,11 +222,13 @@ class Kopru
     string veri;
     string ben, kanal = "";
     int[] sus = { 0, 0 };       // oyundan kapatilan mikrofon ve kulaklik
+    bool kapi;                  // bas konus: tusa basili degil
+    double girdi = 100;         // kullanicinin Discord'daki mikrofon seviyesi
     readonly HashSet<string> konusan = new HashSet<string>();
-    // Kisi -> son uygulanan (seviye, yon); hata verenler bir sure sonra yeniden denenir
-    readonly Dictionary<string, int[]> uygulanan = new Dictionary<string, int[]>();
+    // Kisi -> son uygulanan seviye; hata verenler bir sure sonra yeniden denenir
+    readonly Dictionary<string, int> uygulanan = new Dictionary<string, int>();
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
-    Dictionary<string, int[]> oyunda;       // oyunun son listesi, oyunda degilken null
+    Dictionary<string, int> oyunda;       // oyunun son listesi, oyunda degilken null
 
     // Yalniz test.py icin: "boru|api|veri klasoru ya da ?oyun sureci|ayar klasoru"
     static readonly string[] deneme = (Environment.GetEnvironmentVariable("BUGI_VOICE_TEST") ?? "").Split('|');
@@ -362,6 +366,7 @@ class Kopru
         string benDosya = Path.Combine(veri, "discord.txt");
         kanal = "";
         sus = new[] { 0, 0 };
+        kapi = false;
         Durum(0, 0, "Discord aranıyor");
         using (var b = new Boru(boru))
         {
@@ -376,7 +381,7 @@ class Kopru
                 while (!Kapan)
                 {
                     DateTime t = DateTime.UtcNow;
-                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal)); sonBen = t; }
+                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal) + " 7"); sonBen = t; }
                     // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
                     if ((t - sonKanal).TotalSeconds > 2 && Kanal(b)) sonBen = DateTime.MinValue;
                     if ((t - sonKanal).TotalSeconds > 2) sonKanal = t;
@@ -388,8 +393,8 @@ class Kopru
             {
                 try { File.Delete(benDosya); } catch (IOException) { }
                 KonusanSil();
-                try { Sustur(b, 0, 0); } catch (Exception) { }
-                try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100, 0); } catch (Exception) { }
+                try { Sustur(b, 0, 0); Kapi(b, false); } catch (Exception) { }
+                try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100); } catch (Exception) { }
             }
         }
     }
@@ -415,6 +420,21 @@ class Kopru
         if (sus[0] == mik && sus[1] == kulak) return;
         sus = new[] { mik, kulak };
         b.Sor("SET_VOICE_SETTINGS", new Sozluk { { "mute", mik == 1 }, { "deaf", kulak == 1 } });
+    }
+
+    // Bas konus: tusa basilmadikca mikrofon seviyesi 0. Discord'un susturmasi her basista ses cikarirdi.
+    void Kapi(Boru b, bool kapali)
+    {
+        if (kapi == kapali) return;
+        if (kapali)
+        {
+            double v;
+            if (double.TryParse(Convert.ToString(Boru.Bul(b.Sor("GET_VOICE_SETTINGS", new Sozluk()), "data", "input", "volume"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0) girdi = v;
+        }
+        // Yanit beklenmez: Discord 2.0 yalniz seviye tasiyan komutu uyguluyor ama bazen yanitlamiyor (discord-api-docs #8778)
+        b.Yaz(1, new Sozluk { { "cmd", "SET_VOICE_SETTINGS" }, { "nonce", Guid.NewGuid().ToString() },
+            { "args", new Sozluk { { "input", new Sozluk { { "volume", kapali ? 0 : girdi } } } } } });
+        kapi = kapali;
     }
 
     // Kanal degistiyse true
@@ -451,8 +471,8 @@ class Kopru
 
     void Uygula(Boru b)
     {
-        var yeni = new Dictionary<string, int[]>();
-        bool acik = false;
+        var yeni = new Dictionary<string, int>();
+        bool acik = false, basmiyor = false;
         int mik = 0, kulak = 0;
         try
         {
@@ -465,9 +485,10 @@ class Kopru
             {
                 for (int i = 1; i < satir.Length; i++)
                 {
-                    Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3}) (-?\d{1,3})$");
+                    Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3})( -?\d{1,3})?$");
                     if (satir[i].StartsWith("ben ") && satir[i].Length == 7) { mik = satir[i][4] == '1' ? 1 : 0; kulak = satir[i][6] == '1' ? 1 : 0; }
-                    if (m.Success) yeni[m.Groups[1].Value] = new[] { Math.Min(int.Parse(m.Groups[2].Value), 100), Math.Max(-100, Math.Min(100, int.Parse(m.Groups[3].Value))) };
+                    if (satir[i] == "kapi 1") basmiyor = true;
+                    if (m.Success) yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 100);
                 }
                 acik = true;
                 Durum(2, 1, "Oyunda, " + yeni.Count + " kişinin sesi ayarlanıyor");
@@ -479,30 +500,27 @@ class Kopru
 
         oyunda = acik ? yeni : null;
         Sustur(b, mik, kulak);
+        Kapi(b, basmiyor);
         // Listeden dusen (oyundan cikan) kisi normale doner
         foreach (string k in new List<string>(uygulanan.Keys))
-            if (!yeni.ContainsKey(k) && Ayarla(b, k, 100, 0)) uygulanan.Remove(k);
+            if (!yeni.ContainsKey(k) && Ayarla(b, k, 100)) uygulanan.Remove(k);
         foreach (var k in yeni)
         {
-            int[] e;
+            int e;
             DateTime t;
             if (bekle.TryGetValue(k.Key, out t) && t > DateTime.UtcNow) continue;
             // Kucuk farklar duyulmaz; sessize gecis ve sessizden cikis her zaman uygulanir
-            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e[0] - k.Value[0]) < 4 && Math.Abs(e[1] - k.Value[1]) < 5 && (e[0] == 0) == (k.Value[0] == 0)) continue;
+            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e - k.Value) < 4 && (e == 0) == (k.Value == 0)) continue;
             // Kisi basina saniyede en fazla 10 komut; hata verirse 5 saniye rahat birak
-            bool oldu = Ayarla(b, k.Key, k.Value[0], k.Value[1]);
+            bool oldu = Ayarla(b, k.Key, k.Value);
             if (oldu) uygulanan[k.Key] = k.Value;
             bekle[k.Key] = DateTime.UtcNow.AddSeconds(oldu ? 0.1 : 5);
         }
     }
 
-    bool Ayarla(Boru b, string kisi, int seviye, int yon)
+    bool Ayarla(Boru b, string kisi, int seviye)
     {
-        double p = yon / 100.0 * 0.8;       // tam yanda bile diger kulak biraz duyar
-        var o = b.Sor("SET_USER_VOICE_SETTINGS", new Sozluk {
-            { "user_id", kisi }, { "volume", seviye },
-            { "pan", new Sozluk { { "left", p > 0 ? 1 - p : 1.0 }, { "right", p < 0 ? 1 + p : 1.0 } } } });
-        return Boru.Al(o, "evt") != "ERROR";
+        return Boru.Al(b.Sor("SET_USER_VOICE_SETTINGS", new Sozluk { { "user_id", kisi }, { "volume", seviye } }), "evt") != "ERROR";
     }
 
     // ------------------------------------------------------------ Discord izni
