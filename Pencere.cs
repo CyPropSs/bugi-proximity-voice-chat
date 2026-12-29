@@ -54,7 +54,7 @@ class Pencere : Form
         no.ForeColor = Yazi;
         no.BorderStyle = BorderStyle.FixedSingle;
         kurulum.Controls.Add(no);
-        kurulum.Controls.Add(new Label { Text = "Grubu kuran kişiden iste, bir kez yapıştırman yeter.", ForeColor = Soluk, Bounds = new Rectangle(0, 62, 420, 22) });
+        kurulum.Controls.Add(new Label { Text = "Oyunda sunucuya girince kendiliğinden gelir.", ForeColor = Soluk, Bounds = new Rectangle(0, 62, 420, 22) });
         var nasil = new LinkLabel { Text = "Grubu ben kuruyorum, numarayı nasıl alırım?", LinkColor = Yazi, ActiveLinkColor = Kan, Bounds = new Rectangle(0, 86, 420, 22) };
         nasil.LinkClicked += delegate { System.Diagnostics.Process.Start("https://github.com/CyPropSs/bugi-proximity-voice-chat#kurulum"); };
         kurulum.Controls.Add(nasil);
@@ -71,7 +71,7 @@ class Pencere : Form
         Controls.AddRange(new Control[] { durum, kurulum, dene, degistir });
 
         var saat = new System.Windows.Forms.Timer { Interval = 300 };
-        saat.Tick += delegate { dene.Visible = degistir.Visible = kopru != null && kopru.Beklemede; durum.Invalidate(); };
+        saat.Tick += delegate { if (kurulum.Visible && no.Text == "") no.Text = Kopru.OyundakiNo() ?? ""; dene.Visible = degistir.Visible = kopru != null && kopru.Beklemede; durum.Invalidate(); };
         saat.Start();
         FormClosing += delegate { Durdur(); };
         Basla();

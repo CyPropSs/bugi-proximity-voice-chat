@@ -36,7 +36,9 @@ static class Uc
     {
         while (true)
         {
-            string s = Sor("Uygulama numarası (Client ID), grubu kuran kişiden iste: ");
+            string oyun = Kopru.OyundakiNo();
+            string s = Sor(oyun == null ? "Uygulama numarası (Client ID). Sunucuya girip Enter'a bas ya da elle yaz: " : "Sunucunun verdiği numara " + oyun + ". Onaylamak için Enter: ");
+            if (s == "") s = oyun ?? Kopru.OyundakiNo() ?? "";
             if (Kopru.NoGecerli(s)) { Kopru.NoKaydet(s); return s; }
             Console.WriteLine("17-20 haneli bir sayı olmalı.");
         }

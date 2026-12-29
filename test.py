@@ -133,7 +133,9 @@ else:
 hp = ac()
 try:
     if not WIN:
-        yazdi("Client ID"); girdi("12"); bak("yanlis numara kabul edilmez", yazdi("17-20 haneli")); girdi(NO)
+        yazdi("Client ID"); girdi("12"); bak("yanlis numara kabul edilmez", yazdi("17-20 haneli"))
+        os.makedirs(VERI, exist_ok=True); open(os.path.join(VERI, "uygulama.txt"), "w").write(NO); girdi("")
+        bak("sunucunun verdigi numara Enter ile onaylanir", bekle(lambda: os.path.exists(os.path.join(AYAR, "uygulama.txt")) and open(os.path.join(AYAR, "uygulama.txt")).read() == NO))
     bekle(lambda: len(govde) == 1); resim("ret.png")
     bak("reddedilen giris sebebiyle gosterilir ve kendiliginden tekrar sormaz", tekrar() and len(govde) == 1)
     bak("ben dosyasi yazilir", bekle(lambda: os.path.exists(os.path.join(VERI, "discord.txt")) and open(os.path.join(VERI, "discord.txt")).read().startswith(BEN + " ")))
@@ -149,6 +151,12 @@ try:
     bak("kucuk fark ve hatali kisi komut yagdirmaz", len(setler(A, n)) == 0 and len(setler(C, n)) <= 1)
     ses(f"{A} 80 -50"); t = time.time()
     bak("degisiklik hizli uygulanir", bekle(lambda: son(A)["volume"] == 80, 1.5), f"{time.time() - t:.2f} sn")
+    # Oyun ayni dosyaya surekli yazar: ne yazmasi engellensin ne de yarim okunan dosya herkesi 100e dondursun
+    n = len(komut); hata = 0; t = time.time()
+    while time.time() - t < 3:
+        try: ses(f"{A} 80 -50")
+        except PermissionError: hata += 1
+    bak("oyunun yazmasini engellemez, ses ziplamaz", hata == 0 and not setler(A, n), (hata, setler(A, n)[:2]))
     bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
     bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
     ses(f"{A} 80 -50", zaman=time.time() - 60)
@@ -164,7 +172,13 @@ try:
     ses(f"{A} 20 0"); bekle(lambda: son(A)["volume"] == 20); kapat(hp)
     bak("kapatinca program biter", bitti(hp, 6))
     bak("kapanirken sesler normale doner", son(A)["volume"] == 100 and not os.path.exists(os.path.join(VERI, "discord.txt")))
-    if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere)); resim("kurulum.png")
+    if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere))
+    if WIN:
+        open(os.path.join(VERI, "uygulama.txt"), "w").write(NO)
+        def kutu():
+            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if "EDIT" in win32gui.GetClassName(h).upper() else None, None)
+            b = ctypes.create_unicode_buffer(64); ctypes.windll.user32.SendMessageW(d[0], win32con.WM_GETTEXT, 64, b); return b.value
+        bak("sunucunun verdigi numara kutuya gelir, onaysiz baglanmaz", bekle(lambda: masada(kutu) == NO) and not os.path.exists(os.path.join(AYAR, "uygulama.txt"))); resim("kurulum.png")
 finally:
     if not bitti(hp, 0): oldur(hp); bitti(hp, 5)
     if kaldi and cikti: print("".join(cikti))

@@ -18,7 +18,7 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
    - **Redirects** bölümüne `http://localhost` ekle.
    - **Public Client**'ı aç ve kaydet. (Açmazsan Discord izni haftada bir yeniden sorulur.)
 3. **App Testers** sayfasından oynayacak kişileri ekle, en fazla 50 kişi. Bu, Discord'un onaysız uygulamalara koyduğu sınır.
-4. Client ID'yi arkadaşlarına yolla. Gizli bir bilgi değildir. **Client Secret'ı kimseye verme**, program onu hiç istemez.
+4. Client ID'yi oyunda `!bugi` > **Konuşma** > **Discord uygulama numarası** kutusuna yaz. Sunucuya giren herkesin programına kendiliğinden gider. (Ya da arkadaşlarına elle yolla.) Gizli bir bilgi değildir. **Client Secret'ı kimseye verme**, program onu hiç istemez.
 
 ### Oynayan herkes
 
@@ -26,8 +26,8 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
 2. [Releases](../../releases) sayfasından programı indir ve aç:
    - **Windows:** `BugiProximityVoice.exe`
    - **Linux:** `tar xzf BugiProximityVoice-linux-x64.tar.gz && ./BugiProximityVoice`
-3. Client ID'yi yapıştır, Discord'da çıkan pencerede izin ver.
-4. Ses kanalına gir, oyuna gir. Program oynarken açık kalsın.
+3. Oyunda sunucuya gir. Numara programa kendiliğinden gelir; **Kaydet ve bağlan** de, Discord'da çıkan pencerede izin ver. Bir kez yapılır.
+4. Ses kanalına gir. Program oynarken açık kalsın.
 
 Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar. Oyundayken "Ses kanalı" satırı açmayanların adını gösterir.
 
@@ -44,8 +44,9 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 
 ## Ne yapar, ne yapmaz
 
-- Oyuna dokunmaz: yalnız bir metin dosyası okur ve bir tane yazar.
+- Oyuna dokunmaz: yalnız kendi klasöründeki metin dosyalarını okur ve yazar.
 - Yalnız **senin** duyduğun sesi değiştirir, kimsenin mikrofonuna dokunmaz. Kapanınca Discord eski haline döner.
+- Dışarıdan kimse bağlanamaz: port açmaz, bilgisayarlar birbirine bağlanmaz.
 - Ses dinlemez, kaydetmez. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
 - Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
 - Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\BugiProximityVoice` ya da `~/.config/BugiProximityVoice`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
@@ -60,11 +61,12 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 
 ## Kendi oyununa bağla
 
-Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/bugi_voice/` içinde iki dosyayla konuşur:
+Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/bugi_voice/` içindeki dosyalarla konuşur:
 
 | Dosya | Yazan | İçerik |
 |---|---|---|
 | `discord.txt` | Bugi Proximity Voice Chat, 2 saniyede bir | `discord_no unix_zaman` |
+| `uygulama.txt` | Oyun, isteğe bağlı | sunucunun Client ID'si; programda kullanıcı onaylar |
 | `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yon` |
 
 `seviye` 0-100, `yon` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.

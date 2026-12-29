@@ -26,7 +26,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
 
 static class Json
 {
@@ -199,8 +199,8 @@ class Kopru
     public Kopru(string id)
     {
         this.id = id;
-        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; veri = deneme[2] == "" ? OyunKlasoru() : deneme[2]; }
-        else veri = OyunKlasoru();
+        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; }
+        veri = VeriKlasoru();
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
@@ -220,6 +220,26 @@ class Kopru
     {
         string y = AyarDosyasi("uygulama.txt"), s = File.Exists(y) ? File.ReadAllText(y).Trim() : "";
         return NoGecerli(s) ? s : null;
+    }
+
+    // Biz okurken oyun ayni dosyaya yazabilsin; File.ReadAllText onu kilitler
+    static string Oku(string yol)
+    {
+        using (var f = new FileStream(yol, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var r = new StreamReader(f)) return r.ReadToEnd();
+    }
+
+    static string VeriKlasoru() { return deneme.Length == 4 && deneme[2] != "" ? deneme[2] : OyunKlasoru(); }
+
+    // Oyun sunucusunun verdigi uygulama numarasi; kullanici onaylamadan kullanilmaz
+    public static string OyundakiNo()
+    {
+        try
+        {
+            string v = VeriKlasoru(), s = v == null ? "" : Oku(Path.Combine(v, "uygulama.txt")).Trim();
+            return NoGecerli(s) ? s : null;
+        }
+        catch (IOException) { return null; }
     }
 
     static string OyunKlasoru()
@@ -333,7 +353,10 @@ class Kopru
         bool acik = false;
         try
         {
-            string[] satir = File.ReadAllLines(Path.Combine(veri, "ses.txt"));
+            string yol = Path.Combine(veri, "ses.txt"), metin = Oku(yol);
+            // Oyun dosyayi yeni bosaltti, birazdan dolduracak
+            if (metin == "" && DateTime.UtcNow - File.GetLastWriteTimeUtc(yol) < TimeSpan.FromSeconds(10)) return;
+            string[] satir = metin.Replace("\r", "").Split('\n');
             long z;
             if (satir.Length > 0 && long.TryParse(satir[0], out z) && Math.Abs(Simdi() - z) < 10)
             {
