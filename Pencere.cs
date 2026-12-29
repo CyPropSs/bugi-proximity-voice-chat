@@ -39,13 +39,13 @@ class Pencere : Form
         durum.Bounds = new Rectangle(20, 70, 420, 200);
         typeof(Panel).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(durum, true, null);
         durum.Paint += Ciz;
-        dene = Dugme("Tekrar dene", 20, 280, 140);
+        dene = Dugme("Tekrar dene", 270, 280, 140);
         dene.Visible = false;
         dene.Click += delegate { kopru.Dene.Set(); };
-        degistir = Dugme("Numarayı değiştir", 170, 280, 160);
+        degistir = Dugme("Çıkış yap / numara değiştir", 20, 280, 240);
         degistir.BackColor = Satir;
         degistir.Visible = false;
-        degistir.Click += delegate { Durdur(); no.Text = Kopru.KayitliNo(); Goster(true); };
+        degistir.Click += delegate { Durdur(); no.Text = Kopru.KayitliNo(); Kopru.Cikis(); Goster(true); no.Focus(); no.SelectAll(); };
 
         kurulum.Bounds = new Rectangle(20, 70, 420, 240);
         kurulum.Controls.Add(new Label { Text = "Uygulama numarası (Client ID)", ForeColor = Soluk, Bounds = new Rectangle(0, 0, 420, 22) });
@@ -71,7 +71,7 @@ class Pencere : Form
         Controls.AddRange(new Control[] { durum, kurulum, dene, degistir });
 
         var saat = new System.Windows.Forms.Timer { Interval = 300 };
-        saat.Tick += delegate { if (kurulum.Visible && no.Text == "") no.Text = Kopru.OyundakiNo() ?? ""; dene.Visible = degistir.Visible = kopru != null && kopru.Beklemede; durum.Invalidate(); };
+        saat.Tick += delegate { if (kurulum.Visible && no.Text == "" && !no.Modified) no.Text = Kopru.OyundakiNo() ?? ""; degistir.Visible = kopru != null; dene.Visible = kopru != null && kopru.Beklemede; durum.Invalidate(); };
         saat.Start();
         FormClosing += delegate { Durdur(); };
         Basla();

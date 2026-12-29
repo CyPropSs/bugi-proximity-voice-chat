@@ -34,6 +34,8 @@ Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar,
 
 ### Sorun olursa
 
+Numarayı ya da Discord hesabını değiştirmek için **Çıkış yap / numara değiştir** düğmesine bas (Linux: `./BugiProximityVoice cikis`).
+
 Ayar klasöründeki `kayit.txt` son oturumda ne olduğunu yazar (Windows `%AppData%\BugiProximityVoice`, Linux `~/.config/BugiProximityVoice`). [Issues](../../issues) kısmına yazarken ekle; içinde kanal ve kişi adları olabilir, istemiyorsan sil.
 
 ## Windows "bilinmeyen yayımcı" diyor

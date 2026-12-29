@@ -102,9 +102,9 @@ if WIN:
         return win32process.CreateProcess(None, f'"{EXE}"', None, None, False, win32con.CREATE_UNICODE_ENVIRONMENT, ortam, D, si)[0]
     def bitti(h, sn): return win32event.WaitForSingleObject(h, int(sn * 1000)) == 0
     def oldur(h): win32process.TerminateProcess(h, 1)
-    def tekrar():
+    def tekrar(yazi="Tekrar dene"):
         def g():
-            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if win32gui.GetWindowText(h) == "Tekrar dene" and win32gui.IsWindowVisible(h) else None, None)
+            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if win32gui.GetWindowText(h) == yazi and win32gui.IsWindowVisible(h) else None, None)
             if d: win32gui.PostMessage(d[0], win32con.BM_CLICK, 0, 0)
             return bool(d)
         return bekle(lambda: masada(g))
@@ -199,15 +199,21 @@ try:
     bak("izin yeniden sorulmaz", sum(x[0] == "AUTHORIZE" for x in komut) == 2 and len(govde) == 2)
     yol = os.path.join(AYAR, "token.dat")
     bak("izin baskasina acik degil", b"TOK" not in open(yol, "rb").read() if WIN else os.stat(yol).st_mode & 0o777 == 0o600)
+    if WIN:
+        def kutu(yeni=None):
+            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if "EDIT" in win32gui.GetClassName(h).upper() else None, None)
+            if yeni: ctypes.windll.user32.SendMessageW(d[0], win32con.WM_SETTEXT, 0, yeni)
+            b = ctypes.create_unicode_buffer(64); ctypes.windll.user32.SendMessageW(d[0], win32con.WM_GETTEXT, 64, b); return b.value
+        YENI = "223456789012345678"
+        bak("bagliyken cikis yapilir, sesler duzelir", tekrar("Çıkış yap / numara değiştir") and bekle(lambda: not os.path.exists(yol)) and son(A)["volume"] == 100 and masada(kutu) == NO)
+        masada(lambda: kutu(YENI)); tekrar("Kaydet ve bağlan")
+        bak("yeni numarayla yeniden izin istenir ve baglanir", bekle(lambda: [x[1]["client_id"] for x in komut if x[0] == "AUTHORIZE"][-1] == YENI and os.path.exists(yol)), komut[-1])
     ses("ben 1 0", f"{A} 20 0"); bekle(lambda: son(A)["volume"] == 20); kapat(hp)
     bak("kapatinca program biter", bitti(hp, 6))
     bak("kapanirken sesler ve mikrofon normale doner", son(A)["volume"] == 100 and ayar()[-1] == {"mute": False, "deaf": False} and konusan() == [] and not os.path.exists(os.path.join(VERI, "discord.txt")))
     if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere))
     if WIN:
         open(os.path.join(VERI, "uygulama.txt"), "w").write(NO)
-        def kutu():
-            d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if "EDIT" in win32gui.GetClassName(h).upper() else None, None)
-            b = ctypes.create_unicode_buffer(64); ctypes.windll.user32.SendMessageW(d[0], win32con.WM_GETTEXT, 64, b); return b.value
         bak("sunucunun verdigi numara kutuya gelir, onaysiz baglanmaz", bekle(lambda: masada(kutu) == NO) and not os.path.exists(os.path.join(AYAR, "uygulama.txt"))); resim("kurulum.png")
 finally:
     if not bitti(hp, 0): oldur(hp); bitti(hp, 5)

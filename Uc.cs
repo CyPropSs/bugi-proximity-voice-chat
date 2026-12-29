@@ -44,7 +44,7 @@ static class Uc
         }
     }
 
-    static void Main()
+    static void Main(string[] a)
     {
         bool ilk;
         using (new Mutex(true, Kopru.Kilit, out ilk))
@@ -56,6 +56,7 @@ static class Uc
             using (PosixSignalRegistration.Create(PosixSignal.SIGHUP, kapat))
             {
                 Console.WriteLine("Bugi Proximity Voice Chat · kapatmak için Ctrl+C");
+                if (a.Length > 0 && a[0] == "cikis") Kopru.Cikis();
                 Basla(Kopru.KayitliNo() ?? NoSor());
                 var son = new string[3];
                 while (true)

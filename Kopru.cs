@@ -27,7 +27,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.6.1.0")]
+[assembly: AssemblyVersion("0.6.2.0")]
 
 static class Json
 {
@@ -251,6 +251,7 @@ class Kopru
     // Uygulama numarasi (Client ID); gizli degildir
     public static bool NoGecerli(string s) { return Regex.IsMatch(s ?? "", @"^\d{17,20}$"); }
     public static void NoKaydet(string s) { File.WriteAllText(AyarDosyasi("uygulama.txt"), s); }
+    public static void Cikis() { File.Delete(AyarDosyasi("token.dat")); File.Delete(AyarDosyasi("uygulama.txt")); }
     public static string KayitliNo()
     {
         string y = AyarDosyasi("uygulama.txt"), s = File.Exists(y) ? File.ReadAllText(y).Trim() : "";
