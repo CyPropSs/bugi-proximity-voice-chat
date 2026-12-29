@@ -26,7 +26,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 
 static class Json
 {
@@ -315,7 +315,7 @@ class Kopru
                     // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
                     if ((t - sonKanal).TotalSeconds > 5) { Kanal(b); sonKanal = t; }
                     Uygula(b);
-                    Thread.Sleep(200);
+                    Thread.Sleep(20);
                 }
             }
             finally
@@ -383,9 +383,11 @@ class Kopru
             DateTime t;
             if (bekle.TryGetValue(k.Key, out t) && t > DateTime.UtcNow) continue;
             // Kucuk farklar duyulmaz; sessize gecis ve sessizden cikis her zaman uygulanir
-            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e[0] - k.Value[0]) < 4 && Math.Abs(e[1] - k.Value[1]) < 12 && (e[0] == 0) == (k.Value[0] == 0)) continue;
-            if (Ayarla(b, k.Key, k.Value[0], k.Value[1])) uygulanan[k.Key] = k.Value;
-            else bekle[k.Key] = DateTime.UtcNow.AddSeconds(5);
+            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e[0] - k.Value[0]) < 4 && Math.Abs(e[1] - k.Value[1]) < 5 && (e[0] == 0) == (k.Value[0] == 0)) continue;
+            // Kisi basina saniyede en fazla 10 komut; hata verirse 5 saniye rahat birak
+            bool oldu = Ayarla(b, k.Key, k.Value[0], k.Value[1]);
+            if (oldu) uygulanan[k.Key] = k.Value;
+            bekle[k.Key] = DateTime.UtcNow.AddSeconds(oldu ? 0.1 : 5);
         }
     }
 

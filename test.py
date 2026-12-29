@@ -149,8 +149,19 @@ try:
     bak("uzaktaki susar, sagdaki sagdan gelir", bekle(lambda: son(B)["volume"] == 0) and son(B)["pan"]["left"] < 0.3 and son(B)["pan"]["right"] == 1, son(B))
     n = len(komut); ses(f"{A} 51 0", f"{B} 0 100", f"{C} 30 0"); time.sleep(1)
     bak("kucuk fark ve hatali kisi komut yagdirmaz", len(setler(A, n)) == 0 and len(setler(C, n)) <= 1)
-    ses(f"{A} 80 -50"); t = time.time()
-    bak("degisiklik hizli uygulanir", bekle(lambda: son(A)["volume"] == 80, 1.5), f"{time.time() - t:.2f} sn")
+    # Kafa cevirme: dosyaya yazildigi andan Discord'a komut gidene kadar
+    sure = []
+    for v in range(10, 90, 8):
+        ses(f"{A} 70 {v}"); t = time.time(); sol = 1 - v / 100 * 0.8
+        while abs(son(A)["pan"]["left"] - sol) > 0.01 and time.time() - t < 1: time.sleep(0.002)
+        sure.append(time.time() - t); time.sleep(0.15)
+    bak("ses aninda yer degistirir", sum(sure) / len(sure) < 0.1, f"ortalama {sum(sure) / len(sure) * 1000:.0f} ms, en cok {max(sure) * 1000:.0f} ms")
+    n = len(komut); t = time.time()
+    with open(os.path.join(VERI, "ses.txt"), "r+b", buffering=0) as f:      # oyun dosyayi acik tutar, kisalan metni bos satirla orter
+        while time.time() - t < 2:
+            f.seek(0); f.write(f"{int(time.time())}\n{A} 70 {int(time.time() * 400) % 200 - 100}".encode().ljust(80, b"\n")); time.sleep(0.02)
+    bak("surekli donunce saniyede en fazla 10 komut", 8 <= len(setler(A, n)) <= 22, f"{len(setler(A, n)) / 2:.0f}/sn")
+    ses(f"{A} 80 -50"); bekle(lambda: son(A)["volume"] == 80)
     # Oyun ayni dosyaya surekli yazar: ne yazmasi engellensin ne de yarim okunan dosya herkesi 100e dondursun
     n = len(komut); hata = 0; t = time.time()
     while time.time() - t < 3:
