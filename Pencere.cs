@@ -9,7 +9,6 @@ class Pencere : Form
 {
     static readonly Color Zemin = Color.FromArgb(17, 18, 23), Satir = Color.FromArgb(33, 36, 45), Yazi = Color.FromArgb(236, 233, 226), Soluk = Color.FromArgb(150, 154, 170), Kan = Color.FromArgb(201, 48, 62);
     static readonly Color[] Isik = { Color.FromArgb(230, 170, 60), Color.FromArgb(72, 187, 128), Color.FromArgb(220, 70, 80) };
-    static readonly string[] Baslik = { "Discord", "Ses kanalı", "Oyun" };
     Kopru kopru;
     Thread is_;
     readonly Panel durum = new Panel(), kurulum = new Panel();
@@ -117,7 +116,7 @@ class Pencere : Form
                 int y = i * 66;
                 using (var f = new SolidBrush(Satir)) e.Graphics.FillRectangle(f, 0, y, 420, 58);
                 using (var f = new SolidBrush(Isik[kopru.Renk[i]])) e.Graphics.FillEllipse(f, 16, y + 24, 10, 10);
-                TextRenderer.DrawText(e.Graphics, Baslik[i], kalin, new Point(38, y + 8), Yazi);
+                TextRenderer.DrawText(e.Graphics, Kopru.Baslik[i], kalin, new Point(38, y + 8), Yazi);
                 TextRenderer.DrawText(e.Graphics, kopru.Metin[i], Font, new Rectangle(38, y + 29, 375, 24), Soluk, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
     }
@@ -128,7 +127,7 @@ class Pencere : Form
         bool ilk;
         using (new Mutex(true, "YakinSes", out ilk))
         {
-            if (!ilk) return;
+            if (!ilk) { MessageBox.Show("Yakın Ses zaten açık.", "Yakın Ses"); return; }
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

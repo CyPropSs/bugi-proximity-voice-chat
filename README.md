@@ -29,7 +29,11 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
 3. Client ID'yi yapıştır, Discord'da çıkan pencerede izin ver.
 4. Ses kanalına gir, oyuna gir. Program oynarken açık kalsın.
 
-Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar.
+Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar. Oyundayken "Ses kanalı" satırı açmayanların adını gösterir.
+
+### Sorun olursa
+
+Ayar klasöründeki `kayit.txt` son oturumda ne olduğunu yazar (Windows `%AppData%\YakinSes`, Linux `~/.config/YakinSes`). [Issues](../../issues) kısmına yazarken ekle; içinde kanal ve kişi adları olabilir, istemiyorsan sil.
 
 ## Windows "bilinmeyen yayımcı" diyor
 

@@ -5,8 +5,8 @@ from urllib.parse import parse_qs
 
 WIN = os.name == "nt"; EXE = os.path.abspath(sys.argv[1]); RESIM = sys.argv[2] if len(sys.argv) > 2 else None
 D = tempfile.mkdtemp(prefix="ys_"); AYAR = os.path.join(D, "ayar"); os.makedirs(AYAR)
-NO, BEN, A, B, C = "123456789012345678", "900000000000000001", "900000000000000002", "900000000000000003", "900000000000000004"
-komut, govde, baglanti, cikti, reddet = [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
+NO, BEN, A, B, C, UZAK = "123456789012345678", "900000000000000001", "900000000000000002", "900000000000000003", "900000000000000004", "900000000000000005"
+komut, govde, baglanti, cikti, sus, reddet = [], [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
 
 
 class Api(http.server.BaseHTTPRequestHandler):
@@ -59,10 +59,11 @@ def sahte():
                 op, n = struct.unpack("<ii", al(8)); o = json.loads(al(n))
                 if op == 0: komut.append(("EL", o)); yolla({"cmd": "DISPATCH", "evt": "READY", "data": {"v": 1}}); continue
                 if op == 4: komut.append(("PONG", o)); continue
+                if sus: continue        # donmus Discord
                 komut.append((o["cmd"], o["args"])); y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
                 if o["cmd"] == "AUTHORIZE": y["data"] = {"code": "KOD"}
                 if o["cmd"] == "AUTHENTICATE": yolla({"t": 7, "a": [1, "x"]}, 3); y["data"] = {"user": {"id": BEN, "username": "deneme"}}
-                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"name": "Murder Odası", "voice_states": []}
+                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"name": "Murder Odası", "voice_states": [{"nick": n, "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (UZAK, "Veli"))]}
                 if o["cmd"] == "SET_USER_VOICE_SETTINGS" and o["args"]["user_id"] in reddet: y.update(evt="ERROR", data={"message": "yok"})
                 yolla(y)
         except Exception: kapat()
@@ -83,6 +84,7 @@ def bekle(f, sn=8):
     return False
 def setler(k, n=0): return [x[1] for x in komut[n:] if x[0] == "SET_USER_VOICE_SETTINGS" and x[1]["user_id"] == k]
 def son(k): s = setler(k); return s[-1] if s else {"volume": None, "pan": None}
+def kayit(): return open(os.path.join(AYAR, "kayit.txt"), encoding="utf-8-sig").read()
 def ses(*satir, zaman=None): open(os.path.join(VERI, "ses.txt"), "w").write("\n".join([str(int(zaman or time.time())), *satir]))
 
 if WIN:
@@ -148,15 +150,18 @@ try:
     ses(f"{A} 80 -50"); t = time.time()
     bak("degisiklik hizli uygulanir", bekle(lambda: son(A)["volume"] == 80, 1.5), f"{time.time() - t:.2f} sn")
     bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
-    resim("pencere.png")
+    bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
     ses(f"{A} 80 -50", zaman=time.time() - 60)
     bak("oyun kapaninca herkes normale doner", bekle(lambda: son(A)["volume"] == 100))
     ses(f"{A} 40 0"); n = len(baglanti); baglanti[-1]()
     bak("Discord kapanip acilinca yeniden baglanir", bekle(lambda: len(baglanti) > n and son(A)["volume"] == 40, 12))
+    sus.append(1); n = len(baglanti); t = time.time()
+    ok = bekle(lambda: "yanıt vermiyor" in kayit(), 18); sus.clear()
+    bak("donan Discord'da yeniden baglanir", ok and bekle(lambda: ses(f"{A} 60 0") or len(baglanti) > n and son(A)["volume"] == 60, 15), f"{time.time() - t:.0f} sn")
     bak("izin yeniden sorulmaz", sum(x[0] == "AUTHORIZE" for x in komut) == 2 and len(govde) == 2)
     yol = os.path.join(AYAR, "token.dat")
     bak("izin baskasina acik degil", b"TOK" not in open(yol, "rb").read() if WIN else os.stat(yol).st_mode & 0o777 == 0o600)
-    ses(f"{A} 40 0"); kapat(hp)
+    ses(f"{A} 20 0"); bekle(lambda: son(A)["volume"] == 20); kapat(hp)
     bak("kapatinca program biter", bitti(hp, 6))
     bak("kapanirken sesler normale doner", son(A)["volume"] == 100 and not os.path.exists(os.path.join(VERI, "discord.txt")))
     if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere)); resim("kurulum.png")

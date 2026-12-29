@@ -5,7 +5,6 @@ using System.Threading;
 
 static class Uc
 {
-    static readonly string[] Baslik = { "Discord", "Ses kanalı", "Oyun" };
     static Kopru kopru;
     static Thread is_;
 
@@ -60,7 +59,7 @@ static class Uc
                 while (true)
                 {
                     for (int i = 0; i < 3; i++)
-                        if (kopru.Metin[i] != son[i]) Console.WriteLine("{0,-10} {1}", Baslik[i], son[i] = kopru.Metin[i]);
+                        if (kopru.Metin[i] != son[i]) Console.WriteLine("{0,-10} {1}", Kopru.Baslik[i], son[i] = kopru.Metin[i]);
                     if (kopru.Beklemede)
                     {
                         string s = Sor("Tekrar denemek için Enter, numarayı değiştirmek için yenisini yaz: ");

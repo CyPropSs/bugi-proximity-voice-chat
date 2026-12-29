@@ -3,6 +3,7 @@
 // Yakin Ses -> yakinses/discord.txt "discord_no unix_zaman"
 // Windows'ta derle.bat (C# 5), Linux'ta YakinSes.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
@@ -25,7 +26,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("YakinSes")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/yakin-ses")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
 
 static class Json
 {
@@ -49,6 +50,12 @@ static class Json
     static object Cevir(JsonElement e)
     {
         if (e.ValueKind == JsonValueKind.Null) return null;
+        if (e.ValueKind == JsonValueKind.Array)
+        {
+            var l = new ArrayList();
+            foreach (var x in e.EnumerateArray()) l.Add(Cevir(x));
+            return l;
+        }
         if (e.ValueKind != JsonValueKind.Object) return e.ToString();
         var o = new Sozluk();
         foreach (var p in e.EnumerateObject()) o[p.Name] = Cevir(p.Value);
@@ -66,6 +73,7 @@ class IzinHatasi : Exception { public IzinHatasi(string m) : base(m) { } }
 class Boru : IDisposable
 {
     readonly Stream s;
+    int sure = 10000;       // Discord bu kadar ms susarsa donmus sayilir, yeniden baglanilir
 
     public Boru(string ad)
     {
@@ -109,7 +117,10 @@ class Boru : IDisposable
         var b = new byte[n];
         for (int i = 0; i < n; )
         {
-            int k = s.Read(b, i, n - i);
+            var t = s.ReadAsync(b, i, n - i);
+            try { if (!t.Wait(sure)) { s.Dispose(); throw new IOException("Discord yanıt vermiyor, yeniden bağlanılıyor"); } }
+            catch (AggregateException) { throw new IOException("Discord bağlantısı kapandı"); }
+            int k = t.Result;
             if (k <= 0) throw new IOException("Discord bağlantısı kapandı");
             i += k;
         }
@@ -140,6 +151,7 @@ class Boru : IDisposable
     // Komutu yollar, ayni nonce ile gelen yaniti bekler. Hata yanitinda evt = "ERROR".
     public Sozluk Sor(string cmd, Sozluk args)
     {
+        sure = cmd == "AUTHORIZE" ? Timeout.Infinite : 10000;     // izin penceresinde kullanici beklenir
         string nonce = Guid.NewGuid().ToString();
         Yaz(1, new Sozluk { { "cmd", cmd }, { "args", args }, { "nonce", nonce } });
         while (true)
@@ -149,15 +161,16 @@ class Boru : IDisposable
         }
     }
 
-    public static string Al(Sozluk o, params string[] yol)
+    public static string Al(object o, params string[] yol) { return (Bul(o, yol) ?? "").ToString(); }
+
+    public static object Bul(object x, params string[] yol)
     {
-        object x = o;
         foreach (string k in yol)
         {
             var d = x as Sozluk;
-            if (d == null || !d.TryGetValue(k, out x)) return "";
+            if (d == null || !d.TryGetValue(k, out x)) return null;
         }
-        return x == null ? "" : x.ToString();
+        return x;
     }
 
     public void Dispose() { s.Dispose(); }
@@ -167,14 +180,18 @@ class Kopru
 {
     public volatile bool Kapan;
     public readonly AutoResetEvent Dene = new AutoResetEvent(false);
+    public static readonly string[] Baslik = { "Discord", "Ses kanalı", "Oyun" };
     public readonly string[] Metin = { "Aranıyor", "Bekleniyor", "Bekleniyor" };
     public readonly int[] Renk = { 0, 0, 0 };       // 0 bekliyor, 1 tamam, 2 hata
     public volatile bool Beklemede;
 
-    readonly string id, boru = "discord-ipc-", api = "https://discord.com/api", veri, tokenYolu;
+    readonly string id;
+    readonly string boru = "discord-ipc-", api = "https://discord.com/api", veri, tokenYolu, kayitYolu;
+    string ben;
     // Kisi -> son uygulanan (seviye, yon); hata verenler bir sure sonra yeniden denenir
     readonly Dictionary<string, int[]> uygulanan = new Dictionary<string, int[]>();
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
+    Dictionary<string, int[]> oyunda;       // oyunun son listesi, oyunda degilken null
 
     // Yalniz test.py icin: "boru|api|veri klasoru|ayar klasoru"
     static readonly string[] deneme = (Environment.GetEnvironmentVariable("YAKINSES_TEST") ?? "").Split('|');
@@ -185,6 +202,8 @@ class Kopru
         if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; veri = deneme[2] == "" ? OyunKlasoru() : deneme[2]; }
         else veri = OyunKlasoru();
         tokenYolu = AyarDosyasi("token.dat");
+        kayitYolu = AyarDosyasi("kayit.txt");
+        Dosya(kayitYolu, "Yakın Ses " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
     }
 
     static string AyarDosyasi(string ad)
@@ -228,7 +247,13 @@ class Kopru
         return null;
     }
 
-    void Durum(int i, int renk, string m) { Metin[i] = m; Renk[i] = renk; }
+    void Durum(int i, int renk, string m)
+    {
+        Renk[i] = renk;
+        if (Metin[i] == m) return;
+        Metin[i] = m;
+        try { File.AppendAllText(kayitYolu, DateTime.Now.ToString("HH:mm:ss ") + Baslik[i] + ": " + m + Environment.NewLine); } catch (IOException) { }
+    }
     static long Simdi() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds; }
 
     public void Calis()
@@ -257,7 +282,7 @@ class Kopru
         using (var b = new Boru(boru))
         {
             b.Selam(id);
-            string ben = GirisYap(b);
+            ben = GirisYap(b);
             uygulanan.Clear();
             bekle.Clear();
             try
@@ -288,13 +313,24 @@ class Kopru
     {
         var o = b.Sor("GET_SELECTED_VOICE_CHANNEL", new Sozluk());
         string ad = Boru.Al(o, "data", "name");
-        if (ad == "") Durum(1, 2, "Bir ses kanalına gir");
-        else Durum(1, 1, ad);
+        if (ad == "") { Durum(1, 2, "Bir ses kanalına gir"); return; }
+        // Kanalda olup oyunun listesinde olmayan: programi acmamis ya da oyunda degil; onu herkes her yerden duyar
+        var yok = new List<string>();
+        var kisiler = Boru.Bul(o, "data", "voice_states") as IList;
+        if (oyunda != null && kisiler != null)
+            foreach (object k in kisiler)
+            {
+                string no = Boru.Al(k, "user", "id"), nick = Boru.Al(k, "nick");
+                if (no != "" && no != ben && !oyunda.ContainsKey(no)) yok.Add(nick != "" ? nick : Boru.Al(k, "user", "username"));
+            }
+        if (yok.Count == 0) Durum(1, 1, ad);
+        else Durum(1, 0, "Programı açmayan: " + string.Join(", ", yok));
     }
 
     void Uygula(Boru b)
     {
         var yeni = new Dictionary<string, int[]>();
+        bool acik = false;
         try
         {
             string[] satir = File.ReadAllLines(Path.Combine(veri, "ses.txt"));
@@ -306,6 +342,7 @@ class Kopru
                     Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3}) (-?\d{1,3})$");
                     if (m.Success) yeni[m.Groups[1].Value] = new[] { Math.Min(int.Parse(m.Groups[2].Value), 100), Math.Max(-100, Math.Min(100, int.Parse(m.Groups[3].Value))) };
                 }
+                acik = true;
                 Durum(2, 1, "Oyunda, " + yeni.Count + " kişinin sesi ayarlanıyor");
             }
             else Durum(2, 0, "Sunucuya girmen bekleniyor");
@@ -313,6 +350,7 @@ class Kopru
         catch (FileNotFoundException) { Durum(2, 0, "Sunucuya girmen bekleniyor"); }
         catch (IOException) { return; }     // oyun tam o an yaziyor
 
+        oyunda = acik ? yeni : null;
         // Listeden dusen (oyundan cikan) kisi normale doner
         foreach (string k in new List<string>(uygulanan.Keys))
             if (!yeni.ContainsKey(k) && Ayarla(b, k, 100, 0)) uygulanan.Remove(k);
@@ -351,7 +389,7 @@ class Kopru
             using (var h = SHA256.Create()) ozet = Base64Url(h.ComputeHash(Encoding.ASCII.GetBytes(dogrula)));
             var o = b.Sor("AUTHORIZE", new Sozluk { { "client_id", id }, { "scopes", new[] { "rpc", "rpc.voice.read", "rpc.voice.write" } }, { "code_challenge", ozet }, { "code_challenge_method", "S256" } });
             string kod = Boru.Al(o, "data", "code");
-            if (kod == "") throw new IzinHatasi("İzin alınamadı: " + Boru.Al(o, "data", "message"));
+            if (kod == "") throw new IzinHatasi("İzin alınamadı; tester davetini kabul ettin mi? (" + Boru.Al(o, "data", "message") + ")");
             token = TokenAl("grant_type=authorization_code&redirect_uri=http%3A%2F%2Flocalhost&code_verifier=" + dogrula + "&code=" + Uri.EscapeDataString(kod));
         }
         var c = b.Sor("AUTHENTICATE", new Sozluk { { "access_token", token } });
