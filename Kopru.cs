@@ -1,7 +1,7 @@
 ﻿// Bugi Proximity Voice Chat: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
-// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100)"
+// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100 sol..100 sag)"
 // Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman kanal_no surum"
-// Sag-sol yon yok: Discord, SET_USER_VOICE_SETTINGS'teki "pan"i artik uygulamiyor (discord-api-docs #3960)
+// Sag-sol yon Yon.cs'te: Discord, SET_USER_VOICE_SETTINGS'teki "pan"i artik uygulamiyor (discord-api-docs #3960)
 // Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
 using System;
 using System.Collections;
@@ -29,7 +29,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyVersion("0.8.0.0")]
 
 static class Json
 {
@@ -229,6 +229,9 @@ class Kopru
     readonly Dictionary<string, int> uygulanan = new Dictionary<string, int>();
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
     Dictionary<string, int> oyunda;       // oyunun son listesi, oyunda degilken null
+    readonly Dictionary<string, int> yonler = new Dictionary<string, int>();
+    double yon;                 // su anki sag-sol
+    DateTime sonSes;
 
     // Yalniz test.py icin: "boru|api|veri klasoru ya da ?oyun sureci|ayar klasoru"
     static readonly string[] deneme = (Environment.GetEnvironmentVariable("BUGI_VOICE_TEST") ?? "").Split('|');
@@ -239,7 +242,7 @@ class Kopru
     public Kopru(string id)
     {
         this.id = id;
-        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; }
+        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; Yon.Adlar = new[] { deneme[0] + "ses" }; }
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
@@ -381,11 +384,12 @@ class Kopru
                 while (!Kapan)
                 {
                     DateTime t = DateTime.UtcNow;
-                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal) + " 7"); sonBen = t; }
+                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal) + " 8"); sonBen = t; }
                     // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
                     if ((t - sonKanal).TotalSeconds > 2 && Kanal(b)) sonBen = DateTime.MinValue;
                     if ((t - sonKanal).TotalSeconds > 2) sonKanal = t;
                     Uygula(b);
+                    Yonel();
                     Thread.Sleep(20);
                 }
             }
@@ -393,6 +397,7 @@ class Kopru
             {
                 try { File.Delete(benDosya); } catch (IOException) { }
                 KonusanSil();
+                Yon.Ayarla(yon = 0);
                 try { Sustur(b, 0, 0); Kapi(b, false); } catch (Exception) { }
                 try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100); } catch (Exception) { }
             }
@@ -413,6 +418,25 @@ class Kopru
     }
 
     void KonusanSil() { lock (konusan) { konusan.Clear(); Dosya(Path.Combine(veri, "konusan.txt"), "0"); } }
+
+    // Discord'un butun sesi konusanin yonune kayar. Ayni anda konusanlarda gur olan agir basar: tek cikis, iki yone birden kayamaz.
+    void Yonel()
+    {
+        double toplam = 0, agirlik = 0, hedef = yon;
+        lock (konusan)
+            foreach (string k in konusan)
+            {
+                int s, y;
+                if (oyunda == null || !oyunda.TryGetValue(k, out s) || !yonler.TryGetValue(k, out y)) continue;
+                toplam += y / 100.0 * s * s;
+                agirlik += s * s;
+            }
+        if (agirlik > 0) { hedef = toplam / agirlik; sonSes = DateTime.UtcNow; }
+        // Kimse konusmuyorken Discord'un kendi sesleri ortadan gelsin
+        else if (DateTime.UtcNow - sonSes > TimeSpan.FromSeconds(0.6)) hedef = 0;
+        yon = Math.Abs(hedef - yon) < 0.02 ? hedef : yon + (hedef - yon) * 0.4;
+        Yon.Ayarla(yon);
+    }
 
     // Oyunda M / N: gercekten Discord'da kapatilir. Oyunda hic dokunulmadiysa Discord'daki ayara karisilmaz.
     void Sustur(Boru b, int mik, int kulak)
@@ -488,7 +512,9 @@ class Kopru
                     Match m = Regex.Match(satir[i], @"^(\d{17,20}) (\d{1,3})( -?\d{1,3})?$");
                     if (satir[i].StartsWith("ben ") && satir[i].Length == 7) { mik = satir[i][4] == '1' ? 1 : 0; kulak = satir[i][6] == '1' ? 1 : 0; }
                     if (satir[i] == "kapi 1") basmiyor = true;
-                    if (m.Success) yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 100);
+                    if (!m.Success) continue;
+                    yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 100);
+                    yonler[m.Groups[1].Value] = m.Groups[3].Success ? Math.Max(-100, Math.Min(int.Parse(m.Groups[3].Value), 100)) : 0;
                 }
                 acik = true;
                 Durum(2, 1, "Oyunda, " + yeni.Count + " kişinin sesi ayarlanıyor");

@@ -14,6 +14,6 @@
     <NoWarn>SYSLIB0014;CA1416</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Pencere.cs" />
+    <Compile Remove="Pencere.cs;test_ses.cs" />
   </ItemGroup>
 </Project>
