@@ -182,19 +182,25 @@ try:
     def konusan(): return open(os.path.join(VERI, "konusan.txt")).read().split()[1:]
     bak("konusma olaylarina abone olunur", {x[2] for x in komut if x[0] == "SUBSCRIBE" and x[1] == {"channel_id": "77"}} == {"SPEAKING_START", "SPEAKING_STOP"})
     olay += [("SPEAKING_START", A), ("SPEAKING_START", B)]; bak("konusanlar oyuna yazilir", bekle(lambda: sorted(konusan()) == [A, B], 4), konusan())
+    sesli = False
     if WIN:
         # Sahte Discord'un sag ve sol kanali konusanin yonune gore kisilir (Yon.cs)
         hop = os.path.join(D, f"{BORU}ses.exe"); csc = os.path.join(os.environ["WINDIR"], "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe"); kok = os.path.dirname(os.path.abspath(__file__))
         subprocess.run([csc, "/nologo", "/out:" + hop, os.path.join(kok, "test_ses.cs"), os.path.join(kok, "Yon.cs")], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
         sp = subprocess.Popen([hop], stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW); kanal = ["-"]
         threading.Thread(target=lambda: [kanal.append(x.strip()) for x in sp.stdout], daemon=True).start()
+        # GitHub'in makinesinde ses aygiti yok: yon orada denenemez, baska yerde bu bir hatadir
+        sesli = bekle(lambda: kanal[-1] != "-", 5)
+        if not sesli and os.environ.get("CI"): print("ATLANDI sag sol: ses aygiti yok", flush=True)
+        else: bak("sahte Discord sesi bulunur", sesli, kanal[-1])
+    if sesli:
         ses(f"{A} 80 -100", f"{B} 0 100"); bak("soldaki soldan gelir", bekle(lambda: kanal[-1] == "100 15"), kanal[-1])
         ses(f"{A} 80 100", f"{B} 0 -100"); t = time.time(); bak("saga gecince saga kayar", bekle(lambda: kanal[-1] == "15 100"), f"{kanal[-1]}, {time.time() - t:.2f} sn")
         ses(f"{A} 80 100", f"{B} 80 -100"); bak("iki yandan esit konusma ortada", bekle(lambda: kanal[-1] == "100 100"), kanal[-1])
         ses(f"{A} 80 100", f"{B} 20 -100"); bak("gur olan agir basar", bekle(lambda: kanal[-1].endswith(" 100") and int(kanal[-1].split()[0]) < 40), kanal[-1])
         ses(f"{A} 80", f"{B} 0"); bak("yon yazmayan oyunda ortada", bekle(lambda: kanal[-1] == "100 100"), kanal[-1]); ses(f"{A} 80 -100", f"{B} 0 0"); bekle(lambda: kanal[-1] == "100 15")
     olay.append(("SPEAKING_STOP", A)); bak("susan silinir", bekle(lambda: konusan() == [B], 4), konusan())
-    if WIN: bak("kimse konusmayinca ortaya doner", bekle(lambda: kanal[-1] == "100 100", 3), kanal[-1])
+    if sesli: bak("kimse konusmayinca ortaya doner", bekle(lambda: kanal[-1] == "100 100", 3), kanal[-1])
     def ayar(): return [x[1] for x in komut if x[0] == "SET_VOICE_SETTINGS" and "mute" in x[1]]
     bak("dokunulmadikca Discord mikrofonuna karisilmaz", ayar() == [])
     ses("ben 1 0", f"{A} 80 -50"); bak("oyundan mikrofon kapanir", bekle(lambda: ayar()[-1:] == [{"mute": True, "deaf": False}], 1.5), ayar())
@@ -221,6 +227,7 @@ try:
     if WIN:
         def kutu(yeni=None):
             d = []; win32gui.EnumChildWindows(pencere(), lambda h, _: d.append(h) if "EDIT" in win32gui.GetClassName(h).upper() else None, None)
+            if not d: return None       # pencere var, kutusu henuz cizilmedi
             if yeni: ctypes.windll.user32.SendMessageW(d[0], win32con.WM_SETTEXT, 0, yeni)
             b = ctypes.create_unicode_buffer(64); ctypes.windll.user32.SendMessageW(d[0], win32con.WM_GETTEXT, 64, b); return b.value
         YENI = "223456789012345678"
@@ -228,11 +235,11 @@ try:
         masada(lambda: kutu(YENI)); tekrar("Kaydet ve bağlan")
         bak("yeni numarayla yeniden izin istenir ve baglanir", bekle(lambda: [x[1]["client_id"] for x in komut if x[0] == "AUTHORIZE"][-1] == YENI and os.path.exists(yol)), komut[-1])
     olay.append(("SPEAKING_START", A)); ses("ben 1 0", f"{A} 20 -100"); bekle(lambda: son(A)["volume"] == 20)
-    if WIN: bekle(lambda: kanal[-1] == "100 15")
+    if sesli: bekle(lambda: kanal[-1] == "100 15")
     kapat(hp)
     bak("kapatinca program biter", bitti(hp, 6))
     bak("kapanirken sesler ve mikrofon normale doner", son(A)["volume"] == 100 and ayar()[-1] == {"mute": False, "deaf": False} and konusan() == [] and not os.path.exists(os.path.join(VERI, "discord.txt")))
-    if WIN: bak("kapanirken sag sol esitlenir", "100 15" in kanal[-60:] and bekle(lambda: kanal[-1] == "100 100", 2), kanal[-1])
+    if sesli: bak("kapanirken sag sol esitlenir", "100 15" in kanal[-60:] and bekle(lambda: kanal[-1] == "100 100", 2), kanal[-1])
     if WIN: os.remove(os.path.join(AYAR, "uygulama.txt")); hp = ac(); bekle(lambda: masada(pencere))
     if WIN:
         open(os.path.join(VERI, "uygulama.txt"), "w").write(NO)
