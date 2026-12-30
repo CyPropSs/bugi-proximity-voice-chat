@@ -1,5 +1,5 @@
 ﻿// Bugi Proximity Voice Chat: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
-// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..100) yon(-100 sol..100 sag)"
+// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..200) yon(-100 sol..100 sag)"
 // Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman kanal_no surum"
 // Sag-sol yon Yon.cs'te: Discord, SET_USER_VOICE_SETTINGS'teki "pan"i artik uygulamiyor (discord-api-docs #3960)
 // Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
@@ -29,7 +29,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.8.0.0")]
+[assembly: AssemblyVersion("0.8.1.0")]
 
 static class Json
 {
@@ -513,7 +513,7 @@ class Kopru
                     if (satir[i].StartsWith("ben ") && satir[i].Length == 7) { mik = satir[i][4] == '1' ? 1 : 0; kulak = satir[i][6] == '1' ? 1 : 0; }
                     if (satir[i] == "kapi 1") basmiyor = true;
                     if (!m.Success) continue;
-                    yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 100);
+                    yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 200);     // Discord en cok 200 kabul eder
                     yonler[m.Groups[1].Value] = m.Groups[3].Success ? Math.Max(-100, Math.Min(int.Parse(m.Groups[3].Value), 100)) : 0;
                 }
                 acik = true;

@@ -159,6 +159,8 @@ try:
     bak("uzaktaki susar", bekle(lambda: son(B)["volume"] == 0), son(B))
     n = len(komut); ses(f"{A} 51 0", f"{B} 0 100", f"{C} 30 0"); time.sleep(1)
     bak("kucuk fark ve hatali kisi komut yagdirmaz", len(setler(A, n)) == 0 and len(setler(C, n)) <= 1)
+    ses(f"{A} 150 0"); bak("oyundan yukseltilen kisi 100'u asar", bekle(lambda: son(A)["volume"] == 150), son(A))
+    ses(f"{A} 400 0"); bak("Discord'un siniri 200 asilmaz", bekle(lambda: son(A)["volume"] == 200), son(A))
     # Dosyaya yazildigi andan Discord'a komut gidene kadar
     sure = []
     for v in range(10, 90, 8):
