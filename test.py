@@ -6,6 +6,7 @@ from urllib.parse import parse_qs
 WIN = os.name == "nt"; EXE = os.path.abspath(sys.argv[1]); RESIM = sys.argv[2] if len(sys.argv) > 2 else None
 D = tempfile.mkdtemp(prefix="ys_"); AYAR = os.path.join(D, "ayar"); os.makedirs(AYAR)
 NO, BEN, A, B, C, UZAK = "123456789012345678", "900000000000000001", "900000000000000002", "900000000000000003", "900000000000000004", "900000000000000005"
+hacim = {A: 100, B: 100, C: 100, UZAK: 100}        # kullanicinin Discord'daki kisi sesleri
 komut, govde, baglanti, cikti, sus, olay, reddet = [], [], [], [], [], [], {C}      # reddet: kanalda olmayan kisi, hata yaniti
 
 
@@ -61,14 +62,15 @@ def sahte():
                 if op == 4: komut.append(("PONG", o)); continue
                 if sus: continue        # donmus Discord
                 komut.append((o["cmd"], o["args"], o.get("evt")))
-                while olay: e, k = olay.pop(0); yolla({"cmd": "DISPATCH", "evt": e, "data": {"user_id": k}})
+                while olay: e, k = olay.pop(0); yolla({"cmd": "DISPATCH", "evt": e, "data": {"user": {"id": k}, "volume": hacim[k]} if e == "VOICE_STATE_UPDATE" else {"user_id": k}})
                 if "input" in (o["args"] or {}): continue        # Discord 2.0 bunu bazen yanitsiz birakiyor
                 y = {"cmd": o["cmd"], "nonce": o["nonce"], "evt": None, "data": {}}
                 if o["cmd"] == "AUTHORIZE": y["data"] = {"code": "KOD"}
                 if o["cmd"] == "AUTHENTICATE": yolla({"t": 7, "a": [1, "x"]}, 3); y["data"] = {"user": {"id": BEN, "username": "deneme"}}
                 if o["cmd"] == "GET_VOICE_SETTINGS": y["data"] = {"input": {"volume": 72.5}}
-                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"id": "77", "name": "Murder Odası", "voice_states": [{"nick": n, "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (UZAK, "Veli"))]}
+                if o["cmd"] == "GET_SELECTED_VOICE_CHANNEL": y["data"] = {"id": "77", "name": "Murder Odası", "voice_states": [{"nick": n, "volume": hacim.get(i, 100), "user": {"id": i, "username": "u"}} for i, n in ((BEN, "Ben"), (A, "Ali"), (B, "Bora"), (C, "Cem"), (UZAK, "Veli"))]}
                 if o["cmd"] == "SET_USER_VOICE_SETTINGS" and o["args"]["user_id"] in reddet: y.update(evt="ERROR", data={"message": "yok"})
+                elif o["cmd"] == "SET_USER_VOICE_SETTINGS": hacim[o["args"]["user_id"]] = o["args"]["volume"]; olay.append(("VOICE_STATE_UPDATE", o["args"]["user_id"]))
                 yolla(y)
         except Exception: kapat()
 
@@ -182,7 +184,7 @@ try:
     bak("oyunun yazmasini engellemez, ses ziplamaz", hata == 0 and not setler(A, n), (hata, setler(A, n)[:2]))
     # Konusan simgesi ve oyundan susturma
     def konusan(): return open(os.path.join(VERI, "konusan.txt")).read().split()[1:]
-    bak("konusma olaylarina abone olunur", {x[2] for x in komut if x[0] == "SUBSCRIBE" and x[1] == {"channel_id": "77"}} == {"SPEAKING_START", "SPEAKING_STOP"})
+    bak("konusma olaylarina abone olunur", {x[2] for x in komut if x[0] == "SUBSCRIBE" and x[1] == {"channel_id": "77"}} == {"SPEAKING_START", "SPEAKING_STOP", "VOICE_STATE_UPDATE"})
     olay += [("SPEAKING_START", A), ("SPEAKING_START", B)]; bak("konusanlar oyuna yazilir", bekle(lambda: sorted(konusan()) == [A, B], 4), konusan())
     sesli = False
     if WIN:
@@ -215,7 +217,7 @@ try:
     ses("ben 0 0", "kapi 1", f"{A} 80 0"); bekle(lambda: len(girdi()) == 3); ses(f"{A} 80 0", zaman=time.time() - 60); bak("oyundan cikinca mikrofon geri gelir", bekle(lambda: girdi()[-1] == 72.5, 3), girdi()); ses(f"{A} 80 0")
     bak("kanalda oldugu oyuna bildirilir", bekle(lambda: open(os.path.join(VERI, "discord.txt")).read().endswith(" 77 8"), 4))
     bak("oyundan cikan normale doner", bekle(lambda: son(B)["volume"] == 100))
-    bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
+    bak("kanalda olup programi acmayan gosterilir", bekle(lambda: "Programı açmayan: Bora, Cem, Veli\n" in kayit()), kayit().splitlines()[0]); resim("pencere.png")
     ses(f"{A} 80 -50", zaman=time.time() - 60)
     bak("oyun kapaninca herkes normale doner", bekle(lambda: son(A)["volume"] == 100))
     ses(f"{A} 40 0"); n = len(baglanti); baglanti[-1]()
@@ -236,6 +238,17 @@ try:
         bak("bagliyken cikis yapilir, sesler duzelir", tekrar("Çıkış yap / numara değiştir") and bekle(lambda: not os.path.exists(yol)) and son(A)["volume"] == 100 and masada(kutu) == NO)
         masada(lambda: kutu(YENI)); tekrar("Kaydet ve bağlan")
         bak("yeni numarayla yeniden izin istenir ve baglanir", bekle(lambda: [x[1]["client_id"] for x in komut if x[0] == "AUTHORIZE"][-1] == YENI and os.path.exists(yol)), komut[-1])
+    # Discord'da onceden kisilan kisi: oyundaki yuzde onun ustune uygulanir, elle degistirince yeni deger o olur, cikinca geri gelir
+    ses(zaman=time.time() - 60); bekle(lambda: hacim[A] == 100); hacim[A] = 60; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
+    ses(f"{A} 50 0"); bak("kisilan kisinin yuzdesi alinir", bekle(lambda: hacim[A] == 30), hacim[A])
+    ses(f"{A} 100 0"); bak("en yakinda bile Discord ayarini gecmez", bekle(lambda: hacim[A] == 60), hacim[A])
+    ses(f"{A} 80 0"); bekle(lambda: hacim[A] == 48); time.sleep(2.3); hacim[A] = 24; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
+    bak("elle kisilan geri yukselmez", hacim[A] == 24, hacim[A]); ses(f"{A} 40 0"); bak("yeni deger onun yuzdesi", bekle(lambda: hacim[A] == 12), hacim[A])
+    for v in range(10, 100, 7): ses(f"{A} {v} 0"); time.sleep(0.12)
+    ses(f"{A} 100 0"); bak("hareket ederken ilk deger bozulmaz", bekle(lambda: hacim[A] == 30), hacim[A])
+    ses(f"{A} 100 0", zaman=time.time() - 60); bak("oyundan cikinca kendi ayarina doner", bekle(lambda: hacim[A] == 30 and not os.path.exists(os.path.join(AYAR, "sesler.txt")), 3), hacim[A])
+    ses(f"{A} 50 0"); ok = bekle(lambda: hacim[A] == 15); ses(zaman=time.time() - 60); ok = ok and bekle(lambda: hacim[A] == 30); ses(f"{A} 50 0"); bak("cikip hemen girince ilk deger bozulmaz", ok and bekle(lambda: hacim[A] == 15), hacim[A]); oldur(hp); bitti(hp, 5); ses(f"{A} 50 0", zaman=time.time() - 60); hp = ac()
+    bak("aniden kapanan program acilinca geri koyar", bekle(lambda: hacim[A] == 30, 12) and bekle(lambda: not os.path.exists(os.path.join(AYAR, "sesler.txt")), 2), hacim[A]); hacim[A] = 100; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
     olay.append(("SPEAKING_START", A)); ses("ben 1 0", f"{A} 20 -100"); bekle(lambda: son(A)["volume"] == 20)
     if sesli: bekle(lambda: kanal[-1] == "100 15")
     kapat(hp)

@@ -1,5 +1,5 @@
 ﻿// Bugi Proximity Voice Chat: oyunun hesapladigi ses seviyelerini Discord'daki kisilere uygular.
-// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..200) yon(-100 sol..100 sag)"
+// Oyun     -> bugi_voice/ses.txt      ilk satir "unix_zaman", sonra kisi basina "discord_no seviye(0..400) yon(-100 sol..100 sag)"
 // Bugi Proximity Voice Chat -> bugi_voice/discord.txt "discord_no unix_zaman kanal_no surum"
 // Sag-sol yon Yon.cs'te: Discord, SET_USER_VOICE_SETTINGS'teki "pan"i artik uygulamiyor (discord-api-docs #3960)
 // Windows'ta derle.bat (C# 5), Linux'ta BugiProximityVoice.csproj ile derlenir; NET yalniz ikincisinde tanimlidir.
@@ -80,7 +80,7 @@ class Boru : IDisposable
     // Okuma ayri is parcaciginda: "su kisi konusuyor" olaylari biz komut yollamadan da gelir
     readonly BlockingCollection<Sozluk> gelen = new BlockingCollection<Sozluk>();
     volatile Exception hata;
-    public Action<string, string> Olay = delegate { };      // olay adi, kisi
+    public Action<string, object> Olay = delegate { };      // olay adi, verisi
 
     public Boru(string ad)
     {
@@ -146,7 +146,7 @@ class Boru : IDisposable
             while (true)
             {
                 var o = Oku();
-                if (Al(o, "cmd") == "DISPATCH" && Al(o, "evt") != "READY") Olay(Al(o, "evt"), Al(o, "data", "user_id"));
+                if (Al(o, "cmd") == "DISPATCH" && Al(o, "evt") != "READY") Olay(Al(o, "evt"), Bul(o, "data"));
                 else gelen.Add(o);
             }
         }
@@ -218,7 +218,7 @@ class Kopru
     public volatile bool Beklemede;
 
     readonly string id;
-    readonly string boru = "discord-ipc-", api = "https://discord.com/api", tokenYolu, kayitYolu;
+    readonly string boru = "discord-ipc-", api = "https://discord.com/api", tokenYolu, kayitYolu, ilkYolu;
     string veri;
     string ben, kanal = "";
     int[] sus = { 0, 0 };       // oyundan kapatilan mikrofon ve kulaklik
@@ -228,6 +228,14 @@ class Kopru
     // Kisi -> son uygulanan seviye; hata verenler bir sure sonra yeniden denenir
     readonly Dictionary<string, int> uygulanan = new Dictionary<string, int>();
     readonly Dictionary<string, DateTime> bekle = new Dictionary<string, DateTime>();
+    // Kisinin Discord'daki kendi ses ayari. Oyundaki duzey bunun yuzdesi olarak uygulanir, is bitince buna donulur.
+    // Dosyada da durur: program aniden kapanirsa sonraki acilista geri konur.
+    readonly Dictionary<string, int> ilk = new Dictionary<string, int>();
+    readonly Dictionary<string, int> okunan = new Dictionary<string, int>();      // ses kanalindakilerin Discord'dan okunan seviyesi
+    readonly Dictionary<string, int> duzey = new Dictionary<string, int>();       // uygulanan seviyenin oyundaki yuzdesi
+    readonly Dictionary<string, List<KeyValuePair<DateTime, int>>> yazilan = new Dictionary<string, List<KeyValuePair<DateTime, int>>>();
+    readonly ConcurrentQueue<KeyValuePair<string, int>> degisen = new ConcurrentQueue<KeyValuePair<string, int>>();
+    bool olcek;                 // Discord'un bildirdigi sayi bizim yazdigimizla ayni olcekte, denendi
     Dictionary<string, int> oyunda;       // oyunun son listesi, oyunda degilken null
     readonly Dictionary<string, int> yonler = new Dictionary<string, int>();
     double yon;                 // su anki sag-sol
@@ -245,6 +253,9 @@ class Kopru
         if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; Yon.Adlar = new[] { deneme[0] + "ses" }; }
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
+        ilkYolu = AyarDosyasi("sesler.txt");
+        if (File.Exists(ilkYolu))
+            foreach (Match m in Regex.Matches(File.ReadAllText(ilkYolu), @"(\d{17,20}) (\d{1,3})")) ilk[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 200);
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
     }
 
@@ -373,11 +384,12 @@ class Kopru
         Durum(0, 0, "Discord aranıyor");
         using (var b = new Boru(boru))
         {
-            b.Olay = Konusma;
+            b.Olay = Olay;
             b.Selam(id);
             ben = GirisYap(b);
             uygulanan.Clear();
             bekle.Clear();
+            foreach (string k in ilk.Keys) uygulanan[k] = -1;       // onceki oturumdan yarim kalan: seviyesi bilinmiyor, geri konacak
             try
             {
                 DateTime sonBen = DateTime.MinValue, sonKanal = DateTime.MinValue;
@@ -399,7 +411,7 @@ class Kopru
                 KonusanSil();
                 Yon.Ayarla(yon = 0);
                 try { Sustur(b, 0, 0); Kapi(b, false); } catch (Exception) { }
-                try { foreach (string k in new List<string>(uygulanan.Keys)) Ayarla(b, k, 100); } catch (Exception) { }
+                try { foreach (string k in new List<string>(uygulanan.Keys)) GeriKoy(b, k); } catch (Exception) { }
             }
         }
     }
@@ -408,8 +420,15 @@ class Kopru
     static void Dosya(string yol, string s) { try { File.WriteAllText(yol, s); } catch (IOException) { } }
 
     // Oyun konusanin basinda simge gosterir: konusan.txt "0" ve o an konusanlarin numaralari (bos dosya = yazim surerken okundu)
-    void Konusma(string olay, string kisi)
+    void Olay(string olay, object veriler)
     {
+        if (olay == "VOICE_STATE_UPDATE")
+        {
+            int v = Seviye(veriler);
+            if (v >= 0) degisen.Enqueue(new KeyValuePair<string, int>(Boru.Al(veriler, "user", "id"), v));
+            return;
+        }
+        string kisi = Boru.Al(veriler, "user_id");
         lock (konusan)
         {
             if (olay == "SPEAKING_START" ? !konusan.Add(kisi) : olay != "SPEAKING_STOP" || !konusan.Remove(kisi)) return;
@@ -469,7 +488,7 @@ class Kopru
         bool degisti = yeni != kanal;
         if (degisti)
         {
-            foreach (string olay in new[] { "SPEAKING_START", "SPEAKING_STOP" })
+            foreach (string olay in new[] { "SPEAKING_START", "SPEAKING_STOP", "VOICE_STATE_UPDATE" })
             {
                 if (kanal != "") b.Sor("UNSUBSCRIBE", new Sozluk { { "channel_id", kanal } }, olay);
                 if (yeni != "") b.Sor("SUBSCRIBE", new Sozluk { { "channel_id", yeni } }, olay);
@@ -477,24 +496,80 @@ class Kopru
             kanal = yeni;
             KonusanSil();
         }
+        okunan.Clear();
         if (yeni == "") { Durum(1, 2, "Bir ses kanalına gir"); return degisti; }
         if (ad == "") ad = "Özel arama";
         // Kanalda olup oyunun listesinde olmayan: programi acmamis ya da oyunda degil; onu herkes her yerden duyar
         var yok = new List<string>();
         var kisiler = Boru.Bul(o, "data", "voice_states") as IList;
-        if (oyunda != null && kisiler != null)
+        if (kisiler != null)
             foreach (object k in kisiler)
             {
                 string no = Boru.Al(k, "user", "id"), nick = Boru.Al(k, "nick");
-                if (no != "" && no != ben && !oyunda.ContainsKey(no)) yok.Add(nick != "" ? nick : Boru.Al(k, "user", "username"));
+                if (no == "" || no == ben) continue;
+                int v = Seviye(k);
+                okunan[no] = v < 0 ? 100 : Guncel(no, v);
+                if (v >= 0) Elle(no, v);
+                if (oyunda != null && !oyunda.ContainsKey(no)) yok.Add(nick != "" ? nick : Boru.Al(k, "user", "username"));
             }
         if (yok.Count == 0) Durum(1, 1, ad);
         else Durum(1, 0, "Programı açmayan: " + string.Join(", ", yok));
         return degisti;
     }
 
+    // 0-200, bildirilmemisse -1
+    static int Seviye(object kisi)
+    {
+        double v;
+        return double.TryParse(Convert.ToString(Boru.Bul(kisi, "volume"), CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? (int)Math.Round(Math.Max(0, Math.Min(v, 200))) : -1;
+    }
+
+    // Son 2 saniyede yazdigimiz bir degerin gec gelen haberiyse en son yazdigimiz, degilse kendisi
+    int Guncel(string no, int v)
+    {
+        List<KeyValuePair<DateTime, int>> y;
+        if (!yazilan.TryGetValue(no, out y) || !y.Exists(x => Math.Abs(x.Value - v) <= 2 && DateTime.UtcNow - x.Key < TimeSpan.FromSeconds(2))) return v;
+        return y[y.Count - 1].Value;
+    }
+
+    // Discord'un bildirdigi seviye bizim yazdigimiz degilse kisi kaydiriciyi Discord'da elle oynatmistir: artik ilk deger odur.
+    void Elle(string no, int v)
+    {
+        int e;
+        if (!uygulanan.TryGetValue(no, out e) || e < 0) return;
+        if (Math.Abs(v - e) <= 2) { if (e != 0 && e != 100) olcek = true; return; }
+        if (!olcek || Guncel(no, v) != v) return;
+        ilk[no] = duzey[no] > 0 ? Math.Min(v * 100 / duzey[no], 200) : v;
+        uygulanan[no] = v;
+        IlkYaz();
+    }
+
+    void IlkYaz()
+    {
+        var s = new StringBuilder();
+        foreach (var k in ilk) s.Append(k.Key + " " + k.Value + "\n");
+        try { if (s.Length == 0) File.Delete(ilkYolu); else File.WriteAllText(ilkYolu, s.ToString()); } catch (IOException) { }
+    }
+
+    void GeriKoy(Boru b, string no)
+    {
+        if (!Ayarla(b, no, ilk[no])) { bekle[no] = DateTime.UtcNow.AddSeconds(5); return; }
+        if (okunan.ContainsKey(no)) okunan[no] = ilk[no];       // hemen geri gelirse bayat deger ilk sanilmasin
+        uygulanan.Remove(no);
+        ilk.Remove(no);
+        IlkYaz();
+    }
+
+    bool Bekliyor(string no) { DateTime t; return bekle.TryGetValue(no, out t) && t > DateTime.UtcNow; }
+
     void Uygula(Boru b)
     {
+        KeyValuePair<string, int> h;
+        while (degisen.TryDequeue(out h))
+        {
+            if (okunan.ContainsKey(h.Key)) okunan[h.Key] = Guncel(h.Key, h.Value);
+            Elle(h.Key, h.Value);
+        }
         var yeni = new Dictionary<string, int>();
         bool acik = false, basmiyor = false;
         int mik = 0, kulak = 0;
@@ -513,7 +588,7 @@ class Kopru
                     if (satir[i].StartsWith("ben ") && satir[i].Length == 7) { mik = satir[i][4] == '1' ? 1 : 0; kulak = satir[i][6] == '1' ? 1 : 0; }
                     if (satir[i] == "kapi 1") basmiyor = true;
                     if (!m.Success) continue;
-                    yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 200);     // Discord en cok 200 kabul eder
+                    yeni[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 400);
                     yonler[m.Groups[1].Value] = m.Groups[3].Success ? Math.Max(-100, Math.Min(int.Parse(m.Groups[3].Value), 100)) : 0;
                 }
                 acik = true;
@@ -527,25 +602,33 @@ class Kopru
         oyunda = acik ? yeni : null;
         Sustur(b, mik, kulak);
         Kapi(b, basmiyor);
-        // Listeden dusen (oyundan cikan) kisi normale doner
+        // Oyundan ya da ses kanalindan cikan kisi kendi seviyesine doner
         foreach (string k in new List<string>(uygulanan.Keys))
-            if (!yeni.ContainsKey(k) && Ayarla(b, k, 100)) uygulanan.Remove(k);
+            if (!(yeni.ContainsKey(k) && okunan.ContainsKey(k)) && !Bekliyor(k)) GeriKoy(b, k);
         foreach (var k in yeni)
         {
-            int e;
-            DateTime t;
-            if (bekle.TryGetValue(k.Key, out t) && t > DateTime.UtcNow) continue;
+            int e, i;
+            // Ses kanalinda olmayana dokunulmaz: kendi seviyesi bilinmiyor
+            if (!okunan.TryGetValue(k.Key, out i) || Bekliyor(k.Key)) continue;
+            if (ilk.ContainsKey(k.Key)) i = ilk[k.Key];
+            int hedef = Math.Min((int)Math.Round(i * k.Value / 100.0), 200);     // Discord en cok 200 kabul eder
             // Kucuk farklar duyulmaz; sessize gecis ve sessizden cikis her zaman uygulanir
-            if (uygulanan.TryGetValue(k.Key, out e) && Math.Abs(e - k.Value) < 4 && (e == 0) == (k.Value == 0)) continue;
+            if (uygulanan.TryGetValue(k.Key, out e) && e >= 0 && (e == hedef || Math.Abs(e - hedef) < 4 * i / 100.0 && (e == 0) == (hedef == 0))) continue;
+            if (!ilk.ContainsKey(k.Key)) { ilk[k.Key] = i; IlkYaz(); }
             // Kisi basina saniyede en fazla 10 komut; hata verirse 5 saniye rahat birak
-            bool oldu = Ayarla(b, k.Key, k.Value);
-            if (oldu) uygulanan[k.Key] = k.Value;
+            bool oldu = Ayarla(b, k.Key, hedef);
+            if (oldu) { uygulanan[k.Key] = hedef; duzey[k.Key] = k.Value; }
+            else if (!uygulanan.ContainsKey(k.Key)) { ilk.Remove(k.Key); IlkYaz(); }
             bekle[k.Key] = DateTime.UtcNow.AddSeconds(oldu ? 0.1 : 5);
         }
     }
 
     bool Ayarla(Boru b, string kisi, int seviye)
     {
+        List<KeyValuePair<DateTime, int>> y;
+        if (!yazilan.TryGetValue(kisi, out y)) yazilan[kisi] = y = new List<KeyValuePair<DateTime, int>>();
+        if (y.Count > 30) y.RemoveAt(0);
+        y.Add(new KeyValuePair<DateTime, int>(DateTime.UtcNow, seviye));
         return Boru.Al(b.Sor("SET_USER_VOICE_SETTINGS", new Sozluk { { "user_id", kisi }, { "volume", seviye } }), "evt") != "ERROR";
     }
 

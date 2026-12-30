@@ -74,7 +74,7 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 | `uygulama.txt` | Oyun, isteğe bağlı | sunucunun Client ID'si; programda kullanıcı onaylar |
 | `ses.txt` | Oyun, değişince ve en geç 3 saniyede bir | ilk satır `unix_zaman`, sonra kişi başına `discord_no seviye yön`; isteğe bağlı `ben mikrofon kulaklik` satırı (1 = kapalı) ve bas konuşta tuşa basılı değilken `kapi 1` satırı |
 
-`seviye` 0-100, `yön` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.
+`seviye` kişinin Discord'daki kendi ses ayarının yüzdesidir (0-400; Discord bir kişiyi en çok %200 açar), `yön` -100 (sol) ile 100 (sağ) arası. `ses.txt` 10 saniyeden eskiyse oyun kapanmış sayılır ve sesler normale döner. Oyuncuların Discord numaralarını birbirine ulaştırmak oyun sunucusunun işidir.
 
 ## Lisans
 
