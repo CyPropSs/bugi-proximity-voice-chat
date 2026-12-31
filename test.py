@@ -240,8 +240,9 @@ try:
         bak("bagliyken cikis yapilir, sesler duzelir", tekrar("Çıkış yap / numara değiştir") and bekle(lambda: not os.path.exists(yol)) and son(A)["volume"] == 100 and masada(kutu) == NO)
         masada(lambda: kutu(YENI)); tekrar("Kaydet ve bağlan")
         bak("yeni numarayla yeniden izin istenir ve baglanir", bekle(lambda: [x[1]["client_id"] for x in komut if x[0] == "AUTHORIZE"][-1] == YENI and os.path.exists(yol)), komut[-1])
+    # (2,2 sn: program son 2 sn'de kendi yazdigi 60'i elle degisiklik saymaz)
     # Discord'da onceden kisilan kisi: oyundaki yuzde onun ustune uygulanir, elle degistirince yeni deger o olur, cikinca geri gelir
-    ses(zaman=time.time() - 60); bekle(lambda: hacim[A] == 100); hacim[A] = 60; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
+    ses(zaman=time.time() - 60); bekle(lambda: hacim[A] == 100); time.sleep(2.2); hacim[A] = 60; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
     ses(f"{A} 50 0"); bak("kisilan kisinin yuzdesi alinir", bekle(lambda: hacim[A] == 30), hacim[A])
     ses(f"{A} 100 0"); bak("en yakinda bile Discord ayarini gecmez", bekle(lambda: hacim[A] == 60), hacim[A])
     ses(f"{A} 80 0"); bekle(lambda: hacim[A] == 48); time.sleep(2.3); hacim[A] = 24; olay.append(("VOICE_STATE_UPDATE", A)); time.sleep(2.3)
