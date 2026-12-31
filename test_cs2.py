@@ -2,6 +2,7 @@
 Kullanim: python test_cs2.py <program> [resim klasoru]"""
 import os, sys
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "test.py"), encoding="utf-8").read().split("\nhp = ac()")[0].replace("bugi_voice_gizli", "bugi_voice_gizli2"))
+import re
 ANAHTAR, KOD = "0123456789abcdef0123456789abcdef", "123456"; istek, bagli = [], []; kabul_et = True
 kapi = socket.socket(); kapi.bind(("127.0.0.1", 0)); kapi.listen(); ADRES = f"127.0.0.1:{kapi.getsockname()[1]}"
 
@@ -10,7 +11,7 @@ def musteri(c):
     s = c.makefile("r").readline().strip(); istek.append(s)
     if s == "ESLES " + KOD: c.sendall(f"ANAHTAR {ANAHTAR} {NO}\n".encode()); c.close()
     elif s.startswith("ESLES"): c.sendall(b"HATA kod\n"); c.close()
-    elif not kabul_et: c.close()
+    elif not kabul_et: c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("HH" if WIN else "ii", 1, 0)); c.close()      # kapanan sunucu gibi aniden
     elif s == f"BAGLAN {ANAHTAR} {BEN}": c.sendall(b"TAMAM\n"); bagli.append(c)
     else: c.sendall(b"HATA anahtar\n"); c.close()
 def eklenti():
@@ -63,7 +64,7 @@ try:
     for b in ("", ";;;", "a b c d e f;" + A + " x", f"{D0};{A} NaN", f"{D0};{A} 1 2", f"{D0};{A} 1e9 0 0 1000 100 0", f"{D0};{A[:5]} 50", f"-;{A} 1 2 3 1000 100 0"): yolla(b); time.sleep(0.12)
     yolla(f"{D0};{A} 999999;{B} 0"); bak("bozuk satirlar programi dusurmez, ses 200'u asmaz", ses_bekle(A, 200) and len(bagli) == 1, hacim[A])
     n = len(bagli); bagli[-1].sendall(b"x" * 40000); bak("bitmeyen satir baglantiyi keser, yeniden baglanir", bekle(lambda: len(bagli) > n, 8)); yolla(f"{D0};{A} 30;{B} 0"); ses_bekle(A, 30)
-    kabul_et = False; bagli[-1].shutdown(socket.SHUT_RDWR); bagli[-1].close(); bak("oyundan cikinca sesler normale doner", ses_bekle(A, 100) and ses_bekle(B, 100)); bak("ne beklendigi yazar", durum("önce CS2'de sunucuya gir"))
+    kabul_et = False; bagli[-1].shutdown(socket.SHUT_RDWR); bagli[-1].close(); bak("oyundan cikinca sesler normale doner", ses_bekle(A, 100) and ses_bekle(B, 100)); bak("ne beklendigi yazar", durum("önce CS2'de sunucuya gir")); bak("Windows'un ham hata yazisi gorunmez", all(re.search(r"koptu|yanıt vermedi|Oyunda|Sunucuya|bekleniyor|girmen", l) for l in kayit().splitlines() if " Oyun: " in l), [l for l in kayit().splitlines() if " Oyun: " in l][-3:])
     n = len(bagli); kabul_et = True; bak("sunucuya donunce kendiliginden baglanir", bekle(lambda: len(bagli) > n, 8)); yolla(f"{D0};{A} 30;{B} 0"); bak("ses yine kisilir", ses_bekle(A, 30))
     if WIN:
         tekrar("Garry's Mod"); bak("Garry's Mod'a gecince sesler duzelir, CS2 birakilir", ses_bekle(A, 100, 6) and open(os.path.join(AYAR, "oyun.txt")).read() == "gmod")

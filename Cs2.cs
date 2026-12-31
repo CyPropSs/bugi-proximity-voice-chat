@@ -115,9 +115,10 @@ class Cs2
                 {
                     using (var c = t = Baglan(adres))
                     {
-                        Yaz(c, "BAGLAN " + anahtar + " " + ben);
                         var r = new StreamReader(c.GetStream(), Encoding.ASCII);
-                        string s = Satir(r) ?? "";
+                        string s;
+                        try { Yaz(c, "BAGLAN " + anahtar + " " + ben); s = Satir(r) ?? ""; }
+                        catch (IOException) { s = ""; }     // sunucu kapaniyor ya da oyuncu iceride degil
                         if (s != "TAMAM") throw new IOException(Anlat(s));
                         Hata = false;
                         while (!kapan && ben == Ben && (s = Satir(r)) != null) Metin = Cevir(s);
