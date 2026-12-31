@@ -29,7 +29,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.8.1.0")]
+[assembly: AssemblyVersion("0.9.0.0")]
 
 static class Json
 {
@@ -218,8 +218,9 @@ class Kopru
     public volatile bool Beklemede;
 
     readonly string id;
+    readonly Cs2 cs2;           // null: Garry's Mod
     readonly string boru = "discord-ipc-", api = "https://discord.com/api", tokenYolu, kayitYolu, ilkYolu;
-    string veri;
+    string veri;                // Garry's Mod'un bugi_voice klasoru; CS2'de null
     string ben, kanal = "";
     int[] sus = { 0, 0 };       // oyundan kapatilan mikrofon ve kulaklik
     bool kapi;                  // bas konus: tusa basili degil
@@ -247,9 +248,10 @@ class Kopru
     // Ayni anda tek kopya calisir; test, kullanicinin acik programina takilmaz
     public static readonly string Kilit = "BugiProximityVoice" + (deneme.Length == 4 ? deneme[0] : "");
 
-    public Kopru(string id)
+    public Kopru(string id, Cs2 cs2)
     {
         this.id = id;
+        this.cs2 = cs2;
         if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; Yon.Adlar = new[] { deneme[0] + "ses" }; }
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
@@ -259,11 +261,18 @@ class Kopru
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
     }
 
-    static string AyarDosyasi(string ad)
+    public static string AyarDosyasi(string ad)
     {
         string t = deneme.Length == 4 ? deneme[3] : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BugiProximityVoice");
         Directory.CreateDirectory(t);
         return Path.Combine(t, ad);
+    }
+
+    // Secili oyun; dosya yoksa Garry's Mod
+    public static bool Cs2Secili
+    {
+        get { string y = AyarDosyasi("oyun.txt"); return File.Exists(y) && File.ReadAllText(y).Trim() == "cs2"; }
+        set { File.WriteAllText(AyarDosyasi("oyun.txt"), value ? "cs2" : "gmod"); }
     }
 
     // Uygulama numarasi (Client ID); gizli degildir
@@ -353,6 +362,13 @@ class Kopru
 
     public void Calis()
     {
+        if (cs2 != null) cs2.Basla();
+        try { Dongu(); }
+        finally { if (cs2 != null) cs2.Dur(); }
+    }
+
+    void Dongu()
+    {
         while (!Kapan)
         {
             try { Oturum(); }
@@ -370,14 +386,13 @@ class Kopru
 
     void Oturum()
     {
-        while ((veri = VeriKlasoru()) == null)
+        while (cs2 == null && (veri = VeriKlasoru()) == null)
         {
             Durum(0, 0, "Garry's Mod'u aç, kendiliğinden bağlanacak");
             Thread.Sleep(1000);
             if (Kapan) return;
         }
-        Directory.CreateDirectory(veri);
-        string benDosya = Path.Combine(veri, "discord.txt");
+        if (veri != null) Directory.CreateDirectory(veri);
         kanal = "";
         sus = new[] { 0, 0 };
         kapi = false;
@@ -387,6 +402,7 @@ class Kopru
             b.Olay = Olay;
             b.Selam(id);
             ben = GirisYap(b);
+            if (cs2 != null) cs2.Ben = ben;
             uygulanan.Clear();
             bekle.Clear();
             foreach (string k in ilk.Keys) uygulanan[k] = -1;       // onceki oturumdan yarim kalan: seviyesi bilinmiyor, geri konacak
@@ -396,7 +412,7 @@ class Kopru
                 while (!Kapan)
                 {
                     DateTime t = DateTime.UtcNow;
-                    if ((t - sonBen).TotalSeconds > 2) { Dosya(benDosya, ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal) + " 8"); sonBen = t; }
+                    if ((t - sonBen).TotalSeconds > 2) { VeriYaz("discord.txt", ben + " " + Simdi() + " " + (kanal == "" ? "0" : kanal) + " 8"); sonBen = t; }
                     // Kanal sorgusu ayni zamanda Discord'un kapandigini fark ettirir
                     if ((t - sonKanal).TotalSeconds > 2 && Kanal(b)) sonBen = DateTime.MinValue;
                     if ((t - sonKanal).TotalSeconds > 2) sonKanal = t;
@@ -407,7 +423,7 @@ class Kopru
             }
             finally
             {
-                try { File.Delete(benDosya); } catch (IOException) { }
+                try { if (veri != null) File.Delete(Path.Combine(veri, "discord.txt")); } catch (IOException) { }
                 KonusanSil();
                 Yon.Ayarla(yon = 0);
                 try { Sustur(b, 0, 0); Kapi(b, false); } catch (Exception) { }
@@ -418,6 +434,7 @@ class Kopru
 
     // Oyun ayni anda okuyor olabilir; bir tur kacsa sonraki yazar.
     static void Dosya(string yol, string s) { try { File.WriteAllText(yol, s); } catch (IOException) { } }
+    void VeriYaz(string ad, string s) { if (veri != null) Dosya(Path.Combine(veri, ad), s); }
 
     // Oyun konusanin basinda simge gosterir: konusan.txt "0" ve o an konusanlarin numaralari (bos dosya = yazim surerken okundu)
     void Olay(string olay, object veriler)
@@ -432,11 +449,11 @@ class Kopru
         lock (konusan)
         {
             if (olay == "SPEAKING_START" ? !konusan.Add(kisi) : olay != "SPEAKING_STOP" || !konusan.Remove(kisi)) return;
-            Dosya(Path.Combine(veri, "konusan.txt"), "0 " + string.Join(" ", konusan));
+            VeriYaz("konusan.txt", "0 " + string.Join(" ", konusan));
         }
     }
 
-    void KonusanSil() { lock (konusan) { konusan.Clear(); Dosya(Path.Combine(veri, "konusan.txt"), "0"); } }
+    void KonusanSil() { lock (konusan) { konusan.Clear(); VeriYaz("konusan.txt", "0"); } }
 
     // Discord'un butun sesi konusanin yonune kayar. Ayni anda konusanlarda gur olan agir basar: tek cikis, iki yone birden kayamaz.
     void Yonel()
@@ -575,9 +592,9 @@ class Kopru
         int mik = 0, kulak = 0;
         try
         {
-            string yol = Path.Combine(veri, "ses.txt"), metin = Oku(yol);
+            string metin = cs2 == null ? Oku(Path.Combine(veri, "ses.txt")) : cs2.Metin == null ? "" : Simdi() + "\n" + cs2.Metin;
             // Oyun dosyayi yeni bosaltti, birazdan dolduracak
-            if (metin == "" && DateTime.UtcNow - File.GetLastWriteTimeUtc(yol) < TimeSpan.FromSeconds(10)) return;
+            if (cs2 == null && metin == "" && DateTime.UtcNow - File.GetLastWriteTimeUtc(Path.Combine(veri, "ses.txt")) < TimeSpan.FromSeconds(10)) return;
             string[] satir = metin.Replace("\r", "").Split('\n');
             long z;
             if (satir.Length > 0 && long.TryParse(satir[0], out z) && Math.Abs(Simdi() - z) < 10)
@@ -594,6 +611,7 @@ class Kopru
                 acik = true;
                 Durum(2, 1, "Oyunda, " + yeni.Count + " kişinin sesi ayarlanıyor");
             }
+            else if (cs2 != null) Durum(2, cs2.Hata ? 2 : 0, cs2.Durum);
             else Durum(2, 0, "Sunucuya girmen bekleniyor");
         }
         catch (FileNotFoundException) { Durum(2, 0, "Sunucuya girmen bekleniyor"); }
@@ -664,14 +682,14 @@ class Kopru
 
 #if NET
     // Linux'ta ortak bir sifreleme servisi yok; dosyayi yalniz bu kullanici okuyabilir
-    static byte[] Coz(byte[] b) { return b; }
-    static void TokenYaz(string yol, byte[] b)
+    public static byte[] Coz(byte[] b) { return b; }
+    public static void TokenYaz(string yol, byte[] b)
     {
         using (var f = new FileStream(yol, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite })) f.Write(b, 0, b.Length);
     }
 #else
-    static byte[] Coz(byte[] b) { return ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser); }
-    static void TokenYaz(string yol, byte[] b) { File.WriteAllBytes(yol, ProtectedData.Protect(b, null, DataProtectionScope.CurrentUser)); }
+    public static byte[] Coz(byte[] b) { return ProtectedData.Unprotect(b, null, DataProtectionScope.CurrentUser); }
+    public static void TokenYaz(string yol, byte[] b) { File.WriteAllBytes(yol, ProtectedData.Protect(b, null, DataProtectionScope.CurrentUser)); }
 #endif
 
     string KayitliToken()

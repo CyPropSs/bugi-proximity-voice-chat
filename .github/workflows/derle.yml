@@ -16,6 +16,7 @@ jobs:
         shell: cmd
       - run: python -m pip install pywin32 pillow
       - run: python -X utf8 test.py BugiProximityVoice.exe
+      - run: python -X utf8 test_cs2.py BugiProximityVoice.exe
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: BugiProximityVoice.exe, if-no-files-found: error }
   linux:
@@ -27,9 +28,13 @@ jobs:
         with: { dotnet-version: 10.0.x }
       - run: dotnet publish -o cikti
       - run: python3 test.py cikti/BugiProximityVoice
+      - run: python3 test_cs2.py cikti/BugiProximityVoice
+      - run: dotnet build cs2 -c Release -o paket/addons/counterstrikesharp/plugins/YakinlikSesi && cd paket && zip -r ../YakinlikSesi-cs2.zip addons
       - run: tar czf BugiProximityVoice-linux-x64.tar.gz -C cikti BugiProximityVoice
       - uses: actions/upload-artifact@v7
         with: { name: linux, path: BugiProximityVoice-linux-x64.tar.gz, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: cs2, path: YakinlikSesi-cs2.zip, if-no-files-found: error }
   yayin:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, linux]

@@ -11,15 +11,27 @@ class Pencere : Form
     static readonly Color[] Isik = { Color.FromArgb(230, 170, 60), Color.FromArgb(72, 187, 128), Color.FromArgb(220, 70, 80) };
     Kopru kopru;
     Thread is_;
-    readonly Panel durum = new Panel(), kurulum = new Panel();
-    readonly Button dene, degistir;
-    readonly TextBox no = new TextBox();
+    readonly Panel durum = new Panel(), kurulum = new Panel(), esles = new Panel();
+    readonly Button dene, degistir, gmod, cs2;
+    readonly TextBox no = new TextBox(), adres = new TextBox(), kod = new TextBox();
+    readonly LinkLabel sunucu = new LinkLabel { Text = "Sunucuyu değiştir", LinkColor = Soluk, ActiveLinkColor = Kan, Bounds = new Rectangle(300, 78, 140, 22), TextAlign = ContentAlignment.MiddleRight, Visible = false };
+    string cs2No;       // CS2 sunucusunun verdigi uygulama numarasi; kullanici onaylamadan kullanilmaz
 
     static Button Dugme(string t, int x, int y, int w)
     {
         var b = new Button { Text = t, Bounds = new Rectangle(x, y, w, 36), FlatStyle = FlatStyle.Flat, BackColor = Kan, ForeColor = Color.White, Font = new Font("Segoe UI Semibold", 10) };
         b.FlatAppearance.BorderSize = 0;
         return b;
+    }
+
+    void Kutu(Panel p, TextBox t, string baslik, int y)
+    {
+        p.Controls.Add(new Label { Text = baslik, ForeColor = Soluk, Bounds = new Rectangle(0, y, 420, 22) });
+        t.Bounds = new Rectangle(0, y + 24, 420, 28);
+        t.BackColor = Satir;
+        t.ForeColor = Yazi;
+        t.BorderStyle = BorderStyle.FixedSingle;
+        p.Controls.Add(t);
     }
 
     public Pencere()
@@ -32,28 +44,29 @@ class Pencere : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(460, 330);
+        ClientSize = new Size(460, 374);
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
 
-        durum.Bounds = new Rectangle(20, 70, 420, 200);
+        durum.Bounds = new Rectangle(20, 114, 420, 200);
         typeof(Panel).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(durum, true, null);
         durum.Paint += Ciz;
-        dene = Dugme("Tekrar dene", 270, 280, 140);
+        dene = Dugme("Tekrar dene", 270, 324, 140);
         dene.Visible = false;
         dene.Click += delegate { kopru.Dene.Set(); };
-        degistir = Dugme("Çıkış yap / numara değiştir", 20, 280, 240);
+        degistir = Dugme("Çıkış yap / numara değiştir", 20, 324, 240);
         degistir.BackColor = Satir;
         degistir.Visible = false;
-        degistir.Click += delegate { Durdur(); no.Text = Kopru.KayitliNo(); Kopru.Cikis(); Goster(true); no.Focus(); no.SelectAll(); };
+        degistir.Click += delegate { Durdur(); no.Text = Kopru.KayitliNo(); Kopru.Cikis(); Goster(kurulum); no.Focus(); no.SelectAll(); };
 
-        kurulum.Bounds = new Rectangle(20, 70, 420, 240);
-        kurulum.Controls.Add(new Label { Text = "Uygulama numarası (Client ID)", ForeColor = Soluk, Bounds = new Rectangle(0, 0, 420, 22) });
-        no.Bounds = new Rectangle(0, 24, 420, 28);
-        no.BackColor = Satir;
-        no.ForeColor = Yazi;
-        no.BorderStyle = BorderStyle.FixedSingle;
-        kurulum.Controls.Add(no);
+        gmod = Dugme("Garry's Mod", 20, 66, 130);
+        cs2 = Dugme("CS2", 158, 66, 90);
+        gmod.Click += delegate { Sec(false); };
+        cs2.Click += delegate { Sec(true); };
+        sunucu.LinkClicked += delegate { Durdur(); Cs2.Sil(); Basla(); };
+
+        kurulum.Bounds = new Rectangle(20, 114, 420, 240);
+        Kutu(kurulum, no, "Uygulama numarası (Client ID)", 0);
         kurulum.Controls.Add(new Label { Text = "Oyunda sunucuya girince kendiliğinden gelir.", ForeColor = Soluk, Bounds = new Rectangle(0, 62, 420, 22) });
         var nasil = new LinkLabel { Text = "Grubu ben kuruyorum, numarayı nasıl alırım?", LinkColor = Yazi, ActiveLinkColor = Kan, Bounds = new Rectangle(0, 86, 420, 22) };
         nasil.LinkClicked += delegate { System.Diagnostics.Process.Start("https://github.com/CyPropSs/bugi-proximity-voice-chat#kurulum"); };
@@ -66,12 +79,34 @@ class Pencere : Form
             Kopru.NoKaydet(s);
             Basla();
         };
-        AcceptButton = kaydet;
         kurulum.Controls.Add(kaydet);
-        Controls.AddRange(new Control[] { durum, kurulum, dene, degistir });
+
+        esles.Bounds = new Rectangle(20, 114, 420, 240);
+        Kutu(esles, adres, "Sunucu adresi", 0);
+        Kutu(esles, kod, "Kod", 62);
+        esles.Controls.Add(new Label { Text = "CS2'de sunucuya gir, sohbete !ses yaz: ikisi de orada çıkar. Bir kez yeter.", ForeColor = Soluk, Bounds = new Rectangle(0, 120, 420, 40) });
+        var baglan = Dugme("Eşleş", 0, 164, 170);
+        baglan.Click += delegate
+        {
+            string a = adres.Text.Trim(), k = kod.Text.Trim();
+            if (!Cs2.AdresGecerli(a)) { MessageBox.Show(this, "Sunucu adresi geçersiz. Örnek: 1.2.3.4", Text); return; }
+            baglan.Enabled = false;
+            // Ag beklerken pencere donmasin
+            new Thread(delegate()
+            {
+                string hata = null, n = null;
+                try { n = Cs2.Esles(a, k); } catch (Exception e) { hata = e.Message; }
+                try { BeginInvoke((MethodInvoker)delegate { baglan.Enabled = true; kod.Text = ""; if (hata == null) { cs2No = n; if (Kopru.Cs2Secili) Basla(); } else MessageBox.Show(this, hata, Text); }); }
+                catch (InvalidOperationException) { }       // o arada pencere kapandi
+            }) { IsBackground = true }.Start();
+        };
+        esles.Controls.Add(baglan);
+        kurulum.VisibleChanged += delegate { AcceptButton = kurulum.Visible ? kaydet : baglan; };
+        AcceptButton = kaydet;
+        Controls.AddRange(new Control[] { durum, kurulum, esles, dene, degistir, gmod, cs2, sunucu });
 
         var saat = new System.Windows.Forms.Timer { Interval = 300 };
-        saat.Tick += delegate { if (kurulum.Visible && no.Text == "" && !no.Modified) no.Text = Kopru.OyundakiNo() ?? ""; degistir.Visible = kopru != null; dene.Visible = kopru != null && kopru.Beklemede; durum.Invalidate(); };
+        saat.Tick += delegate { if (kurulum.Visible && no.Text == "" && !no.Modified) no.Text = (Kopru.Cs2Secili ? cs2No : Kopru.OyundakiNo()) ?? ""; degistir.Visible = kopru != null; dene.Visible = kopru != null && kopru.Beklemede; sunucu.Visible = kopru != null && Kopru.Cs2Secili; durum.Invalidate(); };
         saat.Start();
         FormClosing += delegate { Durdur(); };
         Basla();
@@ -87,14 +122,26 @@ class Pencere : Form
         kopru = null;
     }
 
-    void Goster(bool kur) { kurulum.Visible = kur; durum.Visible = !kur; }
+    void Goster(Panel p) { foreach (var x in new[] { durum, kurulum, esles }) x.Visible = x == p; }
+
+    void Sec(bool c)
+    {
+        if (c == Kopru.Cs2Secili) return;
+        Durdur();
+        Kopru.Cs2Secili = c;
+        Basla();
+    }
 
     void Basla()
     {
+        bool c = Kopru.Cs2Secili;
+        gmod.BackColor = c ? Satir : Kan;
+        cs2.BackColor = c ? Kan : Satir;
+        var s = c ? Cs2.Kayitli() : null;
         string n = Kopru.KayitliNo();
-        Goster(n == null);
-        if (n == null) return;
-        kopru = new Kopru(n);
+        Goster(c && s == null ? esles : n == null ? kurulum : durum);
+        if (c && s == null || n == null) return;
+        kopru = new Kopru(n, s);
         is_ = new Thread(kopru.Calis) { IsBackground = true };
         is_.Start();
     }

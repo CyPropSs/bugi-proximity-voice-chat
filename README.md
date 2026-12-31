@@ -32,6 +32,24 @@ Discord için mesafeli konuşma. Herkes aynı Discord ses kanalında durur; oyun
 
 Kanaldaki **herkes** programı açmalı. Açmayan biri herkesi her yerden duyar, herkes de onu duyar. Oyundayken "Ses kanalı" satırı açmayanların adını gösterir.
 
+### CS2
+
+CS2'de sunucuya bir eklenti kurulur, oyuncular oyuna hiçbir şey kurmaz. Yalnız eklentinin kurulu olduğu topluluk sunucularında çalışır; Valve'ın kendi maçlarında çalışmaz.
+
+**Sunucu sahibi (bir kez):**
+
+1. Sunucuda [Metamod](https://www.sourcemm.net/downloads.php?branch=dev) ve [CounterStrikeSharp](https://docs.cssharp.dev/) kurulu olsun.
+2. Releases'taki `YakinlikSesi-cs2.zip`'i sunucunun `game/csgo` klasörüne aç, sunucuyu yeniden başlat.
+3. `addons/counterstrikesharp/configs/plugins/YakinlikSesi/YakinlikSesi.json` oluşur. `DiscordNo`'ya Client ID'yi, `GosterilenAdres`'e sunucunun IP'sini yaz, yeniden başlat.
+4. **TCP 27041** portunu aç (`Port` ile değişir).
+
+**Oyuncu (bir kez):** Yukarıdaki gibi tester davetini kabul et, programı aç, **CS2** sekmesine geç. Oyunda sohbete `!ses` yaz, çıkan adresi ve kodu programa gir. Sonraki girişlerde kendiliğinden bağlanır.
+
+- **Fısıltı / normal / bağırma:** konsola bir kez `bind alt css_ses_mod` yaz, Alt'a basınca değişir.
+- **Ayarlar:** `@css/config` yetkisi olan `!sesayar` yazınca liste konsola gelir, `!sesayar Normal 1200` değiştirir. Mesafeler, karşı takım, ölüler, takımın her yerden duyulması, arkadan ve duvar arkasından gelen ses, raunt sonu buradadır. Duvar arkası yalnız Valve'ın haritalarında kısılır (cs_italy ve ar_pool_day hariç); Workshop haritalarında duvar sayılmaz.
+- **Güvenlik:** Port yalnız o an sunucuda oynayanların IP'sine yanıt verir. Kod 3 dakika geçerli ve tek kullanımlıktır. Program yalnız konum ve Discord numarası alır, komut almaz. Duyma mesafesi dışındakilerin konumu hiç gönderilmez. Bağlantı şifreli değildir.
+- Program CS2'nin dosyalarına ve belleğine dokunmaz.
+
 ### Sorun olursa
 
 Numarayı ya da Discord hesabını değiştirmek için **Çıkış yap / numara değiştir** düğmesine bas (Linux: `./BugiProximityVoice cikis`).
@@ -47,11 +65,11 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 
 ## Ne yapar, ne yapmaz
 
-- Oyuna dokunmaz: yalnız kendi klasöründeki metin dosyalarını okur ve yazar.
+- Oyuna dokunmaz: Garry's Mod'da yalnız kendi klasöründeki metin dosyalarını okur ve yazar, CS2'de yalnız sunucudaki eklentiyle konuşur.
 - Yalnız **senin** duyduğun sesi değiştirir, başkasının mikrofonuna dokunmaz. Oyunda susturma tuşuna basarsan **senin** Discord mikrofonunu ya da kulaklığını kapatır, tekrar basınca açar. Oyunda "bas konuş" açıksa tuşa basmadığın sürece Discord mikrofon seviyeni 0 yapar. Kapanınca Discord eski haline döner. Kişilerin Discord'daki ses düzeyini ayar klasöründeki `sesler.txt`'de tutar; program aniden kapanırsa sonraki açılışta geri koyar.
 - Dışarıdan kimse bağlanamaz: port açmaz, bilgisayarlar birbirine bağlanmaz.
 - Discord'un sol ve sağ hoparlör seviyesini konuşanın yönüne göre ayarlar (yalnız Windows). Discord kişileri ayrı ayrı yana kaydıramadığı için iki kişi aynı anda konuşursa ses, daha gür olana kayar. Program kapanınca eşitlenir.
-- Ses dinlemez, kaydetmez; kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
+- Ses dinlemez, kaydetmez; kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a (giriş izni için) ve CS2 sekmesine adresini yazdığın sunucuya bağlanır; o sunucuya Discord numaran gider. Veri toplamaz.
 - Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
 - Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\BugiProximityVoice` ya da `~/.config/BugiProximityVoice`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
 
@@ -61,11 +79,12 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 
 - **Windows:** `derle.bat`
 - **Linux:** [.NET 10 SDK](https://dotnet.microsoft.com/download) ile `dotnet publish -o cikti`
-- **Test:** `python test.py BugiProximityVoice.exe` ya da `python3 test.py cikti/BugiProximityVoice`
+- **CS2 eklentisi:** `dotnet build cs2 -c Release -o cikti_cs2/YakinlikSesi`
+- **Test:** `python test.py BugiProximityVoice.exe` ve `python test_cs2.py BugiProximityVoice.exe` (Linux: `python3 test.py cikti/BugiProximityVoice`)
 
 ## Kendi oyununa bağla
 
-Şu an Garry's Mod'daki Murder Cibo eklentisi için hazırlandı. Oyun, `garrysmod/data/bugi_voice/` içindeki dosyalarla konuşur:
+Garry's Mod'daki Murder Cibo eklentisi için hazırlandı (CS2'nin protokolü `cs2/Ag.cs` başında yazar). Oyun, `garrysmod/data/bugi_voice/` içindeki dosyalarla konuşur:
 
 | Dosya | Yazan | İçerik |
 |---|---|---|
