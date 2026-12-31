@@ -53,6 +53,15 @@ public partial class YakinlikSesi
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
     public void DBak(CCSPlayerController? _, CommandInfo c) { var k = Yer(0, "", true, P(c, 1).PlayerPawn.Value); c.ReplyToCommand(FormattableString.Invariant($"{k.X:F0} {k.Y:F0} {k.Z:F0} {k.Bakis:F0}")); }
 
+    // ys_izle <slot>: olunun kimi izledigi, ham degerler; yeni kod uretmeden bekleyen kod sayisi
+    [ConsoleCommand("ys_izle")]
+    [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
+    public void DIzle(CCSPlayerController? _, CommandInfo c)
+    {
+        var p = P(c, 1); var g = p.ObserverPawn.Value; var o = g?.ObserverServices; var h = o?.ObserverTarget.Value; var g2 = p.Pawn.Value; var o2 = g2?.ObserverServices;
+        c.ReplyToCommand($"IZLE canli={p.PawnIsAlive} gozcu={g?.DesignerName}/{g?.IsValid} mod={o?.ObserverMode} hedef={h?.DesignerName}/{h?.Index} | pawn={g2?.DesignerName} mod={o2?.ObserverMode} hedef={o2?.ObserverTarget.Value?.DesignerName}/{o2?.ObserverTarget.Value?.Index} kod={kapi.KodSayisi} yer={Izledigi(Yer(p.Slot, "", p.PawnIsAlive, p.PlayerPawn.Value))}");
+    }
+
     [ConsoleCommand("ys_oldur")]
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
     public void DOldur(CCSPlayerController? _, CommandInfo c) { P(c, 1).PlayerPawn.Value!.CommitSuicide(false, true); c.ReplyToCommand("tamam"); }

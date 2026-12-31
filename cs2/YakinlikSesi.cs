@@ -69,7 +69,7 @@ public partial class YakinlikSesi : BasePlugin, IPluginConfig<Ayarlar>
     static Kisi Yer(int slot, string discord, bool canli, CBasePlayerPawn? b)
     {
         var o = b?.AbsOrigin;
-        return o == null ? new Kisi(slot, discord, false, 0, 0, 0, 0, 0, 0, 0) : new Kisi(slot, discord, canli, b!.TeamNum, b.Index, o.X, o.Y, o.Z, b.ViewOffset.Z, b is CCSPlayerPawn c ? c.EyeAngles.Y : 0);
+        return o == null ? new Kisi(slot, discord, false, 0, 0, 0, 0, 0, 0, 0) : new Kisi(slot, discord, canli, b!.TeamNum, b.Index, o.X, o.Y, o.Z, b.ViewOffset.Z, b is CCSPlayerPawn c ? c.EyeAngles.Y : b.V_angle.Y);
     }
 
     void Tik()
@@ -99,10 +99,13 @@ public partial class YakinlikSesi : BasePlugin, IPluginConfig<Ayarlar>
 #endif
     }
 
-    // Olunun izledigi canli oyuncu; yoksa kendisi (olu)
+    // Olunun izledigi canli oyuncu, serbest kamerada kameranin yeri; ikisi de yoksa kendisi (olu)
     static Kisi Izledigi(Kisi d)
     {
-        var h = Utilities.GetPlayerFromSlot(d.Slot)?.ObserverPawn.Value?.ObserverServices?.ObserverTarget.Value;
+        var g = Utilities.GetPlayerFromSlot(d.Slot)?.ObserverPawn.Value;
+        if (g?.ObserverServices is not { } o) return d;
+        if (o.ObserverMode == (byte)ObserverMode_t.OBS_MODE_ROAMING) return Yer(d.Slot, d.Discord, true, g);
+        var h = o.ObserverTarget.Value;
         if (h == null || !h.IsValid || h.DesignerName != "player") return d;
         var b = new CCSPlayerPawn(h.Handle);
         return b.LifeState == (byte)LifeState_t.LIFE_ALIVE ? Yer(d.Slot, d.Discord, true, b) : d;

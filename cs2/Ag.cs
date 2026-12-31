@@ -44,6 +44,9 @@ public partial class Kapi(Func<Ayarlar> ayar, string anahtarDosyasi)
         _ = Kabul(dinle);
     }
 
+#if DENEME
+    public int KodSayisi => kodlar.Count;
+#endif
     public void Kapat() { dinle?.Stop(); foreach (int s in Bagli.Keys) Kes(s); }
     public void Kes(int slot) { if (Bagli.TryRemove(slot, out var b)) { b.Bitti = true; b.T.Close(); } }
 
