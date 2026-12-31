@@ -47,7 +47,8 @@ try:
         bak("CS2 sekmesi adres ve kod ister", tekrar("CS2") and bekle(lambda: len(kutular()) == 2)); resim("cs2_esles.png")
         kutular("bozuk adres!", KOD); tekrar("Eşleş"); bak("bozuk adres sunucuya gitmez", "geçersiz" in uyari() and not istek)
         kutular(ADRES, "000000"); tekrar("Eşleş"); u = uyari(); bak("yanlis kod sebebiyle soylenir", "!bugi ses" in u, (u, istek))
-        kutular(ADRES, KOD); tekrar("Eşleş"); bak("sunucunun uygulama numarasi kutuya gelir, onaysiz baglanmaz", bekle(lambda: kutular() == [NO]) and not komut)
+        n = len(istek); kutular(ADRES, ""); tekrar("Eşleş"); u = uyari(); bak("bos kod sunucuya gitmez, ne eksik soylenir", "6 haneli" in u and len(istek) == n, u)
+        kutular(ADRES, "Kod: " + KOD[:3] + " " + KOD[3:]); tekrar("Eşleş"); bak("sunucunun uygulama numarasi kutuya gelir, onaysiz baglanmaz", bekle(lambda: kutular() == [NO]) and not komut)
         tekrar("Kaydet ve bağlan"); bekle(lambda: len(govde) == 1); tekrar()
     else:
         yazdi("adresi: "); girdi("bozuk adres!"); yazdi("kod: "); girdi(KOD); bak("bozuk adres sunucuya gitmez", yazdi("geçersiz") and not istek)

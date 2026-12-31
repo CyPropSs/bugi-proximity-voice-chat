@@ -88,6 +88,9 @@ class Cs2
     // Oyundaki !bugi ses koduyla bir kez eslesir, sonra kendiliginden baglanir. Sunucunun verdigi uygulama numarasini dondurur (yoksa null).
     public static string Esles(string adres, string kod)
     {
+        // Eklenti bicimi bozuk koda hic yanit vermez, "sunucuya gir" saniliyordu
+        kod = Regex.Replace(kod, @"\D", "");
+        if (kod.Length != 6) throw new IOException("Kod 6 haneli olmalı, oyunda !bugi ses yazınca çıkar");
         var c = Baglan(adres);
         try
         {
