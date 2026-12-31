@@ -3,3 +3,4 @@ bin/
 obj/
 cikti/
 __pycache__/
+model/*.onnx

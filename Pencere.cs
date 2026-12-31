@@ -15,6 +15,8 @@ class Pencere : Form
     readonly Button dene, degistir, gmod, cs2;
     readonly TextBox no = new TextBox(), adres = new TextBox(), kod = new TextBox();
     readonly LinkLabel sunucu = new LinkLabel { Text = "Sunucuyu değiştir", LinkColor = Soluk, ActiveLinkColor = Kan, Bounds = new Rectangle(300, 78, 140, 22), TextAlign = ContentAlignment.MiddleRight, Visible = false };
+    readonly CheckBox ayir = new CheckBox { Text = "Aynı anda konuşanları ayır (deneme)", Bounds = new Rectangle(24, 314, 416, 24), ForeColor = Yazi };
+    readonly Label ayirNot = new Label { Bounds = new Rectangle(42, 338, 398, 22), ForeColor = Soluk };
     string cs2No;       // CS2 sunucusunun verdigi uygulama numarasi; kullanici onaylamadan kullanilmaz
 
     static Button Dugme(string t, int x, int y, int w)
@@ -44,17 +46,19 @@ class Pencere : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(460, 374);
+        ClientSize = new Size(460, 418);
         StartPosition = FormStartPosition.CenterScreen;
         DoubleBuffered = true;
 
         durum.Bounds = new Rectangle(20, 114, 420, 200);
         typeof(Panel).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(durum, true, null);
         durum.Paint += Ciz;
-        dene = Dugme("Tekrar dene", 270, 324, 140);
+        ayir.Checked = Ayir.Acik;
+        ayir.CheckedChanged += delegate { Ayir.Acik = ayir.Checked; };
+        dene = Dugme("Tekrar dene", 270, 368, 140);
         dene.Visible = false;
         dene.Click += delegate { kopru.Dene.Set(); };
-        degistir = Dugme("Çıkış yap / numara değiştir", 20, 324, 240);
+        degistir = Dugme("Çıkış yap / numara değiştir", 20, 368, 240);
         degistir.BackColor = Satir;
         degistir.Visible = false;
         degistir.Click += delegate { Durdur(); no.Text = Kopru.KayitliNo(); Kopru.Cikis(); Goster(kurulum); no.Focus(); no.SelectAll(); };
@@ -103,10 +107,10 @@ class Pencere : Form
         esles.Controls.Add(baglan);
         kurulum.VisibleChanged += delegate { AcceptButton = kurulum.Visible ? kaydet : baglan; };
         AcceptButton = kaydet;
-        Controls.AddRange(new Control[] { durum, kurulum, esles, dene, degistir, gmod, cs2, sunucu });
+        Controls.AddRange(new Control[] { durum, kurulum, esles, dene, degistir, gmod, cs2, sunucu, ayir, ayirNot });
 
         var saat = new System.Windows.Forms.Timer { Interval = 300 };
-        saat.Tick += delegate { if (kurulum.Visible && no.Text == "" && !no.Modified) no.Text = (Kopru.Cs2Secili ? cs2No : Kopru.OyundakiNo()) ?? ""; degistir.Visible = kopru != null; dene.Visible = kopru != null && kopru.Beklemede; sunucu.Visible = kopru != null && Kopru.Cs2Secili; durum.Invalidate(); };
+        saat.Tick += delegate { ayir.Visible = ayirNot.Visible = durum.Visible; ayirNot.Text = ayir.Checked ? Ayir.Durum : "Sesler yaklaşık 0,2 sn geç gelir, işlemciyi yorar"; if (kurulum.Visible && no.Text == "" && !no.Modified) no.Text = (Kopru.Cs2Secili ? cs2No : Kopru.OyundakiNo()) ?? ""; degistir.Visible = kopru != null; dene.Visible = kopru != null && kopru.Beklemede; sunucu.Visible = kopru != null && Kopru.Cs2Secili; durum.Invalidate(); };
         saat.Start();
         FormClosing += delegate { Durdur(); };
         Basla();
@@ -169,8 +173,10 @@ class Pencere : Form
     }
 
     [STAThread]
-    static void Main()
+    static void Main(string[] a)
     {
+        Kopru.Hazirla();
+        if (a.Length == 2 && a[0] == "--bekci") { Ayir.Bekci(int.Parse(a[1])); return; }
         bool ilk;
         using (new Mutex(true, Kopru.Kilit, out ilk))
         {

@@ -252,7 +252,7 @@ class Kopru
     {
         this.id = id;
         this.cs2 = cs2;
-        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; Yon.Adlar = new[] { deneme[0] + "ses" }; }
+        if (deneme.Length == 4) { boru = deneme[0]; api = deneme[1]; }
         tokenYolu = AyarDosyasi("token.dat");
         kayitYolu = AyarDosyasi("kayit.txt");
         ilkYolu = AyarDosyasi("sesler.txt");
@@ -260,6 +260,9 @@ class Kopru
             foreach (Match m in Regex.Matches(File.ReadAllText(ilkYolu), @"(\d{17,20}) (\d{1,3})")) ilk[m.Groups[1].Value] = Math.Min(int.Parse(m.Groups[2].Value), 200);
         Dosya(kayitYolu, "Bugi Proximity Voice Chat " + Assembly.GetExecutingAssembly().GetName().Version + ", " + Environment.OSVersion + Environment.NewLine);
     }
+
+    // Yon ve bekci kopya icin; test kullanicinin Discord'una dokunmaz
+    public static void Hazirla() { if (deneme.Length == 4) Yon.Adlar = new[] { deneme[0] + "ses" }; }
 
     public static string AyarDosyasi(string ad)
     {
@@ -417,6 +420,7 @@ class Kopru
                     if ((t - sonKanal).TotalSeconds > 2 && Kanal(b)) sonBen = DateTime.MinValue;
                     if ((t - sonKanal).TotalSeconds > 2) sonKanal = t;
                     Uygula(b);
+                    Ayir.Calis(oyunda != null && kanal != "" && Ayir.Acik);
                     Yonel();
                     Thread.Sleep(20);
                 }
@@ -425,6 +429,7 @@ class Kopru
             {
                 try { if (veri != null) File.Delete(Path.Combine(veri, "discord.txt")); } catch (IOException) { }
                 KonusanSil();
+                Ayir.Kapat();
                 Yon.Ayarla(yon = 0);
                 try { Sustur(b, 0, 0); Kapi(b, false); } catch (Exception) { }
                 try { foreach (string k in new List<string>(uygulanan.Keys)) GeriKoy(b, k); } catch (Exception) { }
@@ -459,6 +464,7 @@ class Kopru
     void Yonel()
     {
         double toplam = 0, agirlik = 0, hedef = yon;
+        var kisiler = new List<Ayir.Kisi>();
         lock (konusan)
             foreach (string k in konusan)
             {
@@ -466,6 +472,7 @@ class Kopru
                 if (oyunda == null) continue;
                 if (oyunda.TryGetValue(k, out s)) yonler.TryGetValue(k, out y);
                 else if (!okunan.TryGetValue(k, out s)) continue;       // okunan'da kendi sesimiz yok; oyunda olmayan ortadan sayilir
+                if (s > 0) kisiler.Add(new Ayir.Kisi { No = k, Yon = y / 100.0, Ses = s });
                 toplam += y / 100.0 * s * s;
                 agirlik += s * s;
             }
@@ -473,6 +480,7 @@ class Kopru
         // Kimse konusmuyorken Discord'un kendi sesleri ortadan gelsin
         else if (DateTime.UtcNow - sonSes > TimeSpan.FromSeconds(0.6)) hedef = 0;
         yon = Math.Abs(hedef - yon) < 0.02 ? hedef : yon + (hedef - yon) * 0.4;
+        Ayir.Konusan(kisiler, yon);
         Yon.Ayarla(yon);
     }
 
