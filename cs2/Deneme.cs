@@ -48,6 +48,11 @@ public partial class YakinlikSesi
         c.ReplyToCommand("tamam");
     }
 
+    // ys_bak <slot>: yeri ve baktigi yon
+    [ConsoleCommand("ys_bak")]
+    [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
+    public void DBak(CCSPlayerController? _, CommandInfo c) { var k = Yer(0, "", true, P(c, 1).PlayerPawn.Value); c.ReplyToCommand(FormattableString.Invariant($"{k.X:F0} {k.Y:F0} {k.Z:F0} {k.Bakis:F0}")); }
+
     [ConsoleCommand("ys_oldur")]
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
     public void DOldur(CCSPlayerController? _, CommandInfo c) { P(c, 1).PlayerPawn.Value!.CommitSuicide(false, true); c.ReplyToCommand("tamam"); }
