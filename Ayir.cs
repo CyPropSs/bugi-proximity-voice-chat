@@ -8,6 +8,7 @@ using System.Collections.Generic;
 static class Ayir
 {
     public struct Kisi { public string No; public double Yon; public int Ses; }
+    public static bool Acik { get { return false; } }
     public static void Calis(bool ac) { }
     public static void Kapat() { }
     public static void Konusan(List<Kisi> k, double y) { }
@@ -19,7 +20,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-static class Ayir
+static partial class Ayir
 {
     public struct Kisi { public string No; public double Yon; public int Ses; }
 
@@ -28,10 +29,14 @@ static class Ayir
     static readonly float[] sol = new float[N], sag = new float[N], cek = new float[N], suzgec = Suzgec();
     static long yaz, cal, hazirBas, hazirSon, tekBas;
     static double yon, hedefYon, kalanYon;
-    static string tekNo, hedefNo;
+    static string tekNo, hedefNo, oteki;
     static DateTime sonUst, sonIstek = DateTime.MinValue;
     static readonly object kilit = new object();
     static readonly Dictionary<string, Model.Ses> sesler = new Dictionary<string, Model.Ses>();
+    // "cekilen oteki" (oteki "" = yalniz kendi sesi) -> modelin ikisini de dinlemis hafizasi ve o ciftte kac dB ayirabildigi
+    class Hal { public float[] H = new float[Model.Boy], C = new float[Model.Boy]; public double Puan = 5; }
+    static readonly Dictionary<string, Hal> haller = new Dictionary<string, Hal>();
+    const double EnAz = 3;      // bundan kotu ayrilan benzer sesler ayrilmaz, eskisi gibi tek yonden gelir
     static Thread ses, model;
     static volatile bool dur, hazir, bozuk;
     static bool bekci;
@@ -88,13 +93,22 @@ static class Ayir
             yon = y;
             string tek = k.Count == 1 ? k[0].No : null;
             if (tek != tekNo) { tekNo = tek; tekBas = Volatile.Read(ref yaz) + Pay; }
-            // Cekilecek kisi: sesi taninanlardan en guru; surdugu surece degismez
-            var h = new Kisi();
-            foreach (var x in k) if (sesler.ContainsKey(x.No) && (h.No == null || x.No == hedefNo || h.No != hedefNo && x.Ses > h.Ses)) h = x;
+            // Cekilecek kisi: iki kisiden modelin daha iyi ayirdigi, kalabalikta en gur olan; surdugu surece degismez
+            var h = new Kisi(); double puan = 0; string diger = "";
+            if (k.Count > 1)
+                foreach (var x in k)
+                {
+                    var o = new Kisi(); Hal hal;
+                    foreach (var z in k) if (z.No != x.No && (o.No == null || z.Ses > o.Ses)) o = z;
+                    string od = o.No;
+                    if (!haller.TryGetValue(x.No + " " + od, out hal) && !haller.TryGetValue(x.No + " " + (od = ""), out hal)) continue;
+                    double p = x.No == hedefNo ? 1e9 : hal.Puan < EnAz ? 0 : k.Count == 2 ? hal.Puan : 100 + x.Ses;
+                    if (p > puan) { puan = p; h = x; diger = od; }
+                }
             double t = 0, a = 0;
             foreach (var x in k) if (x.No != h.No) { t += x.Yon * x.Ses * x.Ses; a += x.Ses * (double)x.Ses; }
             if (h.No != null && h.No == hedefNo) hedefYon = h.Yon;
-            if (h.No != null && a > 0 && Math.Abs(h.Yon - t / a) > 0.25) { hedefNo = h.No; hedefYon = h.Yon; kalanYon = t / a; sonUst = DateTime.UtcNow; }
+            if (h.No != null && a > 0 && Math.Abs(h.Yon - t / a) > 0.25) { if (h.No != hedefNo) oteki = diger; hedefNo = h.No; hedefYon = h.Yon; kalanYon = t / a; sonUst = DateTime.UtcNow; }
             else if (DateTime.UtcNow - sonUst > TimeSpan.FromSeconds(0.3)) hedefNo = null;
         }
     }
@@ -131,18 +145,23 @@ static class Ayir
     }
 
     // ------------------------------------------------------------ yapay zeka
+    // Windows arkadaki programi yavas cekirdeklere atiyor: 40 ms'lik parca 47-67 ms suruyor, boyle 14, islemci doluyken 26 (olculdu, i7-13650HX).
+    // Oncelik yukseltilmez, oyunun onune gecmez.
+    [DllImport("kernel32.dll")] static extern bool SetProcessInformation(IntPtr surec, int sinif, int[] ayar, int boy);
+    static void Hizli(bool ac) { try { SetProcessInformation(Process.GetCurrentProcess().Handle, 4, new[] { 1, ac ? 1 : 0, 0 }, 12); } catch (EntryPointNotFoundException) { } }
+
     static void ModelIsi()
     {
         Model m = null;
         try
         {
-            m = new Model(Kaynak("enroll.onnx"), Kaynak("chunk_int8.onnx"), Math.Max(2, Math.Min(4, Environment.ProcessorCount / 2)));
+            Hizli(true); m = new Model(Kaynak("enroll.onnx"), Kaynak("chunk_int8.onnx"), Math.Max(2, Math.Min(4, Environment.ProcessorCount / 2)));
             GC.Collect();
             ModelDongu(m);
         }
         catch (DllNotFoundException) { Hata = "Bu Windows'ta çalışmıyor, Windows 11 gerekiyor"; bozuk = true; }
         catch (Exception e) { Hata = e.Message; bozuk = true; }
-        finally { if (m != null) m.Dispose(); }
+        finally { if (m != null) m.Dispose(); Hizli(false); }
     }
 
     static void ModelDongu(Model m)
@@ -152,23 +171,24 @@ static class Ayir
         string kim = null; Model.Ses s = null; long bas = 0, kare = 0; int gec = 0, parca = 0; var saat = new Stopwatch();
         while (!dur)
         {
-            string no; Model.Ses yeni = null;
-            lock (kilit) { no = hedefNo; if (no != null) sesler.TryGetValue(no, out yeni); }
+            string no; Model.Ses yeni = null; Hal hal = null;
+            lock (kilit) { no = hedefNo; if (no != null) { sesler.TryGetValue(no, out yeni); haller.TryGetValue(no + " " + oteki, out hal); } }
             long y = Volatile.Read(ref yaz);
             if (no != kim || kim != null && y - (bas + 3 * kare * A) > Gecikme + 3 * Boy)      // yeni kisi, bitti ya da geride kaldi
             {
-                if (no != kim) { kim = no; s = yeni; if (s != null) { h = (float[])s.H.Clone(); c = (float[])s.C.Clone(); } }
+                if (no != kim) { kim = no; s = yeni; if (s != null) { h = (float[])hal.H.Clone(); c = (float[])hal.C.Clone(); } }
                 bas = y - 2880; kare = 0; Array.Clear(ola, 0, ola.Length); Array.Clear(e, 0, e.Length);
             }
-            if (kim == null || s == null) { Ogren(m); Thread.Sleep(5); continue; }
+            if (kim == null || s == null) { Ogren(m); Isit(m); Thread.Sleep(5); continue; }
             if (y < bas + 3 * (kare * A + Boy) + Yarim) { Thread.Sleep(1); continue; }
             Indir(bas + 3 * kare * A, gir, Boy);
+            for (int i = 0; i < Boy; i++) gir[i] *= s.Kazanc;       // cok kisik seste model kisileri ayiramiyor
             saat.Restart();
             m.Ayir(s, h, c, gir, K, cik);
             long sure = saat.ElapsedMilliseconds;
             for (int f = 0; f < K; f++) for (int i = 0; i < P; i++) ola[f * A + i] += cik[f * P + i];
             Array.Copy(e, K * A, e, 0, 32);
-            for (int i = 0; i < K * A; i++) e[32 + i] = -ola[i] / 3;        // -0,5: modelin olcegi, 1,5: ust uste binen pencerelerin toplami
+            for (int i = 0; i < K * A; i++) e[32 + i] = -ola[i] / 3 / s.Kazanc;        // -0,5: modelin olcegi, 1,5: ust uste binen pencerelerin toplami
             Array.Copy(ola, K * A, ola, 0, Boy - K * A); Array.Clear(ola, Boy - K * A, K * A);
             // 16 -> 48 kHz; suzgec icin 11 ornek geriden
             long q0 = 3 * (kare * A - 11), q1 = 3 * ((kare + K) * A - 11);
@@ -201,14 +221,51 @@ static class Ayir
             Indir(okuBas, p, 160); okuBas += Blok;
             double g = 0, t = 0; foreach (float x in p) g += x * x;
             for (int i = 0; i < b.Count; i += 7) t += b[i] * b[i];
-            if (g / 160 > 1e-9 && (b.Count == 0 || g / 160 > 0.02 * t / (b.Count / 7 + 1))) b.AddRange(p);      // kelime aralari alinmaz
+            if (g / 160 > 1e-12 && (b.Count == 0 || g / 160 > 0.02 * t / (b.Count / 7 + 1))) b.AddRange(p);      // kelime aralari alinmaz
         }
         if (b.Count < Model.Tanima) return;
         double e = 0; var o = b.GetRange(0, Model.Tanima).ToArray(); foreach (float x in o) e += x * x;
         float k = (float)(0.08 / Math.Sqrt(e / o.Length)); for (int i = 0; i < o.Length; i++) o[i] *= k;
-        var s = m.Tanit(o);
+        var s = m.Tanit(o); s.Kazanc = k;
         ornek.Remove(no);
         lock (kilit) sesler[no] = s;
+    }
+
+    // Model bos hafizayla baslayinca ilk saniyelerde kisiyi sasiriyor. Bosta, her cift icin once otekinin sonra kisinin ornegi dinletilir,
+    // ardindan ikisinin karisimi ayrilip sonucu olculur. Olcum: ilk 1,5 saniyede ayrim ortalama 5,8 -> 9 dB.
+    static void Isit(Model m)
+    {
+        string ad = null; Model.Ses s = null, o = null;
+        lock (kilit)
+            foreach (var x in sesler)
+            {
+                if (!haller.ContainsKey(x.Key + " ")) { ad = x.Key + " "; s = x.Value; o = null; break; }
+                foreach (var y in sesler) if (y.Key != x.Key && ad == null && !haller.ContainsKey(x.Key + " " + y.Key)) { ad = x.Key + " " + y.Key; s = x.Value; o = y.Value; }
+            }
+        if (ad == null) return;
+        const int A = Model.Adim, P = Model.Pencere, B = 50, Ara = Model.Hz / 5; int iki = o == null ? 0 : 2 * Model.Hz, hz = iki + (o == null ? 0 : Ara), son = hz + Model.Tanima + Ara, n = son + iki;
+        var g = new float[n + P];
+        if (o != null) { Array.Copy(o.Ornek, 0, g, 0, iki); for (int i = 0; i < iki; i++) g[son + i] = s.Ornek[i] + o.Ornek[i]; }
+        Array.Copy(s.Ornek, 0, g, hz, Model.Tanima);
+        var hal = new Hal(); float[] h = new float[Model.Boy], c = new float[Model.Boy], p = new float[(B - 1) * A + P], q = new float[B * P], e = new float[n + 2 * P];
+        for (int f = 0; f * A < n; )
+        {
+            lock (kilit) if (dur || hedefNo != null) return;        // birileri birlikte konusuyor: sonra bastan
+            int k = Math.Min(B, (f * A < son ? son : n) / A - f); if (k <= 0) break;
+            Array.Copy(g, f * A, p, 0, (k - 1) * A + P);
+            m.Ayir(s, h, c, p, k, q);
+            for (int j = 0; j < k; j++) for (int i = 0; i < P; i++) e[(f + j) * A + i] += q[j * P + i];
+            f += k;
+            if (f == son / A) { Array.Copy(h, hal.H, Model.Boy); Array.Copy(c, hal.C, Model.Boy); }
+            Thread.Sleep(100);      // oyunu takmasin
+        }
+        if (o != null)
+        {
+            double ses = 0, hata = 0;
+            for (int i = 0; i < iki - P; i++) { double x = s.Ornek[i], y = -e[son + i] / 3 - x; ses += x * x; hata += y * y; }
+            hal.Puan = 10 * Math.Log10(ses / hata);
+        }
+        lock (kilit) haller[ad] = hal;
     }
 
     // ------------------------------------------------------------ ses
@@ -306,7 +363,7 @@ static class Ayir
                 }
                 IntPtr h; Bak(cikis.GetBuffer(Blok, out h)); Marshal.Copy(c, 0, h, c.Length); Bak(cikis.ReleaseBuffer(Blok, 0));
                 dolu += Blok;
-                if (!basladi && dolu >= Dolu) { Bak(cc.Start()); basladi = true; }
+                if (!basladi) { Bak(cc.Start()); basladi = true; }
             }
             Thread.Sleep(2);
         }

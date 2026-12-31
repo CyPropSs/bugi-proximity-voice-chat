@@ -196,7 +196,7 @@ try:
         # GitHub'in makinesinde ses aygiti yok: yon orada denenemez, baska yerde bu bir hatadir
         sesli = bekle(lambda: kanal[-1] != "-", 5)
         if not sesli and os.environ.get("CI"): print("ATLANDI sag sol: ses aygiti yok", flush=True)
-        else: bak("sahte Discord sesi bulunur", sesli, kanal[-1])
+        else: bak("sahte Discord sesi bulunur", sesli, kanal[-1]); bak("onceki kapanmadan kisik kalan Discord geri acilir", kanal[1] == "0 0" and bekle(lambda: "100" in kanal[-1].split(), 5), kanal[:2] + kanal[-1:])
     if sesli:
         ses(f"{A} 80 -100", f"{B} 0 100"); bak("soldaki soldan gelir", bekle(lambda: kanal[-1] == "100 15"), kanal[-1])
         ses(f"{A} 80 100", f"{B} 0 -100"); t = time.time(); bak("saga gecince saga kayar", bekle(lambda: kanal[-1] == "15 100"), f"{kanal[-1]}, {time.time() - t:.2f} sn")
@@ -207,6 +207,13 @@ try:
         ses(f"{A} 80", f"{B} 0"); bak("yon yazmayan oyunda ortada", bekle(lambda: kanal[-1] == "100 100"), kanal[-1]); ses(f"{A} 80 -100", f"{B} 0 0"); bekle(lambda: kanal[-1] == "100 15")
     olay.append(("SPEAKING_STOP", A)); bak("susan silinir", bekle(lambda: konusan() == [B], 4), konusan())
     if sesli: bak("kimse konusmayinca ortaya doner", bekle(lambda: kanal[-1] == "100 100", 3), kanal[-1])
+    if sesli:
+        # Ayni anda konusanlari ayirma: Discord duyulmaz seviyeye iner, ses programdan calar. Ayirmanin kendisi test_ayir.py'de.
+        def canli(f, sn=20): return bekle(lambda: ses(f"{A} 80 0") or time.sleep(0.3) or f(), sn)
+        bak("ayirma kapaliyken Discord'a dokunulmaz", not os.path.exists(os.path.join(AYAR, "ayir.txt"))); resim("ayirma_kapali.png")
+        ok = tekrar("Aynı anda konuşanları ayır (deneme)"); bak("ayirma acilinca Discord kisilir", ok and canli(lambda: kanal[-1] == "0 0"), kanal[-1]); resim("ayirma_acik.png")
+        ses(zaman=time.time() - 60); bak("oyundan cikinca Discord'un sesi geri gelir", bekle(lambda: kanal[-1] == "100 100"), kanal[-1]); canli(lambda: kanal[-1] == "0 0")
+        tekrar("Aynı anda konuşanları ayır (deneme)"); bak("ayirma kapaninca Discord'un sesi geri gelir", canli(lambda: kanal[-1] == "100 100"), kanal[-1])
     def ayar(): return [x[1] for x in komut if x[0] == "SET_VOICE_SETTINGS" and "mute" in x[1]]
     bak("dokunulmadikca Discord mikrofonuna karisilmaz", ayar() == [])
     ses("ben 1 0", f"{A} 80 -50"); bak("oyundan mikrofon kapanir", bekle(lambda: ayar()[-1:] == [{"mute": True, "deaf": False}], 1.5), ayar())

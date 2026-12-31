@@ -50,7 +50,23 @@ CS2'de sunucuya bir eklenti kurulur, oyuncular oyuna hiçbir şey kurmaz. Yalnı
 - **Güvenlik:** Port yalnız o an sunucuda oynayanların IP'sine yanıt verir. Kod 3 dakika geçerli ve tek kullanımlıktır. Program yalnız konum ve Discord numarası alır, komut almaz. Duyma mesafesi dışındakilerin konumu hiç gönderilmez. Bağlantı şifreli değildir.
 - Program CS2'nin dosyalarına ve belleğine dokunmaz.
 
+### Aynı anda konuşanları ayırma (deneme, Windows 11)
+
+Discord herkesin sesini tek parça verir. Bu yüzden biri solda biri sağda aynı anda konuşunca ikisi de ortadan gelir. Penceredeki **Aynı anda konuşanları ayır** kutusu bunu düzeltir; kapalı gelir, isteyen kendi programında açar.
+
+Program Discord'un sesini alır, bir yapay zekâ modeli konuşanlardan birinin sesini ayırır ve ikisi kendi yönünden çalınır. İki kulağın toplamı her zaman Discord'un kendi sesidir, model yalnız sağa sola dağıtmak için kullanılır. Her şey kendi bilgisayarında olur: ses kaydedilmez, hiçbir yere gönderilmez.
+
+- Açıkken bütün Discord sesi yaklaşık 0,2 saniye geç gelir.
+- Birlikte konuşulurken yaklaşık 2 işlemci çekirdeği, sürekli 350 MB bellek kullanır. Bilgisayar yetişemezse kendini kapatır.
+- Bir kişi önce birkaç saniye tek başına konuşmalı ki sesi tanınsın. O zamana kadar eskisi gibi çalışır.
+- Üç ve daha çok kişi aynı anda konuşursa yalnız biri ayrılır. Birbirine çok benzeyen iki ses ayrılmaz.
+- **Kulaklık kullan:** hoparlörde Discord'un yankı engelleyicisi bu sesi tanımaz, arkadaşların kendini duyabilir. Ekranının tamamını sesli paylaşırsan arkadaşlarının sesi de yayına girer; yalnız oyun penceresini paylaş.
+
+Model: [VoxLock](https://huggingface.co/arbazsiddiqui/voxlock) (Apache-2.0, `model/LICENSE`).
+
 ### Sorun olursa
+
+Bilgisayar ayırma açıkken aniden kapandıysa (elektrik, mavi ekran) Discord'dan ses gelmeyebilir. Programı bir kez aç, kendiliğinden düzelir.
 
 Numarayı ya da Discord hesabını değiştirmek için **Çıkış yap / numara değiştir** düğmesine bas (Linux: `./BugiProximityVoice cikis`).
 
@@ -60,7 +76,7 @@ Ayar klasöründeki `kayit.txt` son oturumda ne olduğunu yazar (Windows `%AppDa
 
 Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu uyarıyı gösterir. "Ek bilgi > Yine de çalıştır" ile açılır. Bize güvenmek zorunda değilsin:
 
-- **Kendin derle.** Windows'ta bir şey kurmadan `derle.bat`'a çift tıkla, bir saniye sürer.
+- **Kendin derle.** Windows'ta bir şey kurmadan `derle.bat`'a çift tıkla. İlk seferde ayırma modelini (74 MB) indirir.
 - **Doğrula.** Releases'taki dosyaları GitHub'ın sunucusu bu koddan üretir ve kaydını tutar: `gh attestation verify BugiProximityVoice.exe -R CyPropSs/bugi-proximity-voice-chat`
 
 ## Ne yapar, ne yapmaz
@@ -69,7 +85,7 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 - Yalnız **senin** duyduğun sesi değiştirir, başkasının mikrofonuna dokunmaz. Oyunda susturma tuşuna basarsan **senin** Discord mikrofonunu ya da kulaklığını kapatır, tekrar basınca açar. Oyunda "bas konuş" açıksa tuşa basmadığın sürece Discord mikrofon seviyeni 0 yapar. Kapanınca Discord eski haline döner. Kişilerin Discord'daki ses düzeyini ayar klasöründeki `sesler.txt`'de tutar; program aniden kapanırsa sonraki açılışta geri koyar.
 - Dışarıdan kimse bağlanamaz: port açmaz, bilgisayarlar birbirine bağlanmaz.
 - Discord'un sol ve sağ hoparlör seviyesini konuşanın yönüne göre ayarlar (yalnız Windows). Discord kişileri ayrı ayrı yana kaydıramadığı için iki kişi aynı anda konuşursa ses, daha gür olana kayar. Oyunda olmayan biri konuşurken ses ortaya yaklaşır. Program kapanınca eşitlenir.
-- Ses dinlemez, kaydetmez; kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a (giriş izni için) ve CS2 sekmesine adresini yazdığın sunucuya bağlanır; o sunucuya Discord numaran gider. Veri toplamaz.
+- Mikrofonunu dinlemez, hiçbir sesi kaydetmez ya da göndermez. Yalnız "Aynı anda konuşanları ayır" açıksa Discord'dan gelen sesi alıp yönüne göre yeniden çalar. Kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a (giriş izni için) ve CS2 sekmesine adresini yazdığın sunucuya bağlanır; o sunucuya Discord numaran gider. Veri toplamaz.
 - Discord izni kendi bilgisayarında durur: Windows'ta hesabına bağlı şifreli, Linux'ta yalnız senin okuyabileceğin bir dosyada.
 - Kaldırmak için programı ve ayar klasörünü sil (`%AppData%\BugiProximityVoice` ya da `~/.config/BugiProximityVoice`), Discord'da Ayarlar > Yetkilendirilmiş Uygulamalar'dan izni kaldır.
 
@@ -80,7 +96,7 @@ Resmî Discord uygulaması gerekir. Tarayıcıdaki Discord ve Vesktop gibi istem
 - **Windows:** `derle.bat`
 - **Linux:** [.NET 10 SDK](https://dotnet.microsoft.com/download) ile `dotnet publish -o cikti`
 - **CS2 eklentisi:** `dotnet build cs2 -c Release -o cikti_cs2/YakinlikSesi`
-- **Test:** `python test.py BugiProximityVoice.exe` ve `python test_cs2.py BugiProximityVoice.exe` (Linux: `python3 test.py cikti/BugiProximityVoice`)
+- **Test:** `python test.py BugiProximityVoice.exe` ve `python test_cs2.py BugiProximityVoice.exe`, ses ayırma için `python test_ayir.py kisi1.wav kisi2.wav` (Linux: `python3 test.py cikti/BugiProximityVoice`)
 
 ## Kendi oyununa bağla
 
@@ -97,4 +113,4 @@ Garry's Mod'daki Murder Cibo eklentisi için hazırlandı (CS2'nin protokolü `c
 
 ## Lisans
 
-[MIT](LICENSE)
+[MIT](LICENSE). Ses ayırma modeli VoxLock: [Apache-2.0](model/LICENSE), [bildirim](model/NOTICE).

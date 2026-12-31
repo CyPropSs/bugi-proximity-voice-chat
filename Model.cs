@@ -6,10 +6,9 @@ using System.Text;
 class Model : IDisposable
 {
     public const int Hz = 16000, Adim = 128, Pencere = 512, Kare = 5, Tanima = 3 * Hz;        // 5 kare = 40 ms
-    const int Tavan = 100;      // isitirken tek seferde kare
+    public const int Boy = 6 * 32 * 256;        // modelin hafizasi: h ve c
 
-    // Bir kisinin taninmis sesi; H ve C modelin o sesi dinlemis hali, her ayirmada buradan baslanir
-    public class Ses { public float[] N, K, V, H, C; }
+    public class Ses { public float[] N, K, V, Ornek; public float Kazanc; }     // bir kisinin taninmis sesi; Kazanc: Discord'daki sesini modelin bekledigi seviyeye getirir
 
     [DllImport("onnxruntime.dll")] static extern IntPtr OrtGetApiBase();
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr ApiAl(uint surum);
@@ -78,25 +77,21 @@ class Model : IDisposable
     public void Dispose() { F<Birak>(95)(tani); F<Birak>(95)(ayir); F<Birak>(94)(bellek); F<Birak>(92)(ortam); }
 
     static readonly long[] sN = { 257, 376 }, sK = { 32, 2, 64, 298 }, sV = { 32, 2, 298, 64 }, sH = { 6, 32, 256 };
-    static readonly int bH = 6 * 32 * 256;
+    readonly float[] h2 = new float[Boy], c2 = new float[Boy];
 
     // 3 saniyelik tek kisi sesi -> taninmis ses
     public Ses Tanit(float[] ornek)
     {
-        var s = new Ses { N = new float[257 * 376], K = new float[32 * 2 * 64 * 298], V = new float[32 * 2 * 298 * 64], H = new float[bH], C = new float[bH] };
+        var s = new Ses { N = new float[257 * 376], K = new float[32 * 2 * 64 * 298], V = new float[32 * 2 * 298 * 64], Ornek = ornek };
         Kos(tani, new[] { "enroll" }, new[] { ornek }, new[] { new long[] { 1, Tanima } }, new[] { "enroll_n", "k", "v" }, new[] { s.N, s.K, s.V }, new[] { sN, sK, sV });
-        // Bos hafizayla baslayinca kisiyi arka plan sanabiliyor: once kendi orneginden gecirilir
-        int kare = (ornek.Length - Pencere) / Adim + 1; var p = new float[(Tavan - 1) * Adim + Pencere]; var cop = new float[Tavan * Pencere];
-        for (int i = 0; i < kare; i += Tavan) { int k = Math.Min(Tavan, kare - i); Array.Copy(ornek, i * Adim, p, 0, (k - 1) * Adim + Pencere); Ayir(s, s.H, s.C, p, k, cop); }
         return s;
     }
 
     // k kare: girdi (k-1)*128+512 ornek, cikti k*512 (pencerelenmis kareler, ust uste toplanir). h ve c yerinde ilerler.
     public void Ayir(Ses s, float[] h, float[] c, float[] girdi, int k, float[] cikti)
     {
-        var h2 = new float[bH]; var c2 = new float[bH];
         Kos(ayir, new[] { "wav", "enroll_n", "k", "v", "h", "c" }, new[] { girdi, s.N, s.K, s.V, h, c }, new[] { new long[] { 1, (k - 1) * Adim + Pencere }, sN, sK, sV, sH, sH },
             new[] { "frames", "h_out", "c_out" }, new[] { cikti, h2, c2 }, new[] { new long[] { 1, k, Pencere }, sH, sH });
-        Array.Copy(h2, h, bH); Array.Copy(c2, c, bH);
+        Array.Copy(h2, h, Boy); Array.Copy(c2, c, Boy);
     }
 }

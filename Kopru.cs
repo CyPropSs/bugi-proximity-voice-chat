@@ -29,7 +29,7 @@ using Sozluk = System.Collections.Generic.Dictionary<string, object>;
 [assembly: AssemblyProduct("BugiProximityVoice")]
 [assembly: AssemblyDescription("Discord için mesafeli konuşma")]
 [assembly: AssemblyCopyright("MIT, github.com/CyPropSs/bugi-proximity-voice-chat")]
-[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyVersion("0.10.0.0")]
 
 static class Json
 {
@@ -374,6 +374,7 @@ class Kopru
     {
         while (!Kapan)
         {
+            Yon.Ayarla(0);      // bilgisayar ayirma acikken kapandiysa Windows Discord'u kisik hatirlar
             try { Oturum(); }
             catch (IzinHatasi e)
             {

@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-static class Yon
+static partial class Yon
 {
     public static string[] Adlar = { "Discord", "DiscordPTB", "DiscordCanary" };
     static readonly List<IChannelAudioVolume> oturum = new List<IChannelAudioVolume>();

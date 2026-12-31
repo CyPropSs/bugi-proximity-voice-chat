@@ -10,6 +10,9 @@ static class TestSes
             if (o is string) w.Write(((string)o).ToCharArray()); else if (o is int) w.Write((int)o); else w.Write((short)o);
         w.Write(new byte[n]); m.Position = 0;
         new SoundPlayer(m).PlayLooping();
+        // Ayirma acikken bilgisayar kapanmis gibi: Windows kisikligi hatirlar, program geri acmali
+        while (Yon.Oku() == null) Thread.Sleep(30);
+        Yon.Kisik = true; Yon.Ayarla(0); Yon.Kisik = false; Console.WriteLine("0 0");
         while (true) { var s = Yon.Oku(); Console.WriteLine(s == null ? "-" : (int)Math.Round(s[0] * 100) + " " + (int)Math.Round(s[1] * 100)); Thread.Sleep(30); }
     }
 }
