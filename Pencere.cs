@@ -84,7 +84,7 @@ class Pencere : Form
         esles.Bounds = new Rectangle(20, 114, 420, 240);
         Kutu(esles, adres, "Sunucu adresi", 0);
         Kutu(esles, kod, "Kod", 62);
-        esles.Controls.Add(new Label { Text = "CS2'de sunucuya gir, sohbete !ses yaz: ikisi de orada çıkar. Bir kez yeter.", ForeColor = Soluk, Bounds = new Rectangle(0, 120, 420, 40) });
+        esles.Controls.Add(new Label { Text = "CS2'de sunucuya gir, sohbete !bugi ses yaz: ikisi de orada çıkar. Bir kez yeter.", ForeColor = Soluk, Bounds = new Rectangle(0, 120, 420, 40) });
         var baglan = Dugme("Eşleş", 0, 164, 170);
         baglan.Click += delegate
         {

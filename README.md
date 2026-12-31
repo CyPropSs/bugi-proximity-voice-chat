@@ -40,10 +40,10 @@ CS2'de sunucuya bir eklenti kurulur, oyuncular oyuna hiçbir şey kurmaz. Yalnı
 
 1. Sunucuda [Metamod](https://www.sourcemm.net/downloads.php?branch=dev) ve [CounterStrikeSharp](https://docs.cssharp.dev/) kurulu olsun.
 2. Releases'taki `YakinlikSesi-cs2.zip`'i sunucunun `game/csgo` klasörüne aç, sunucuyu yeniden başlat.
-3. `addons/counterstrikesharp/configs/plugins/YakinlikSesi/YakinlikSesi.json` oluşur. `DiscordNo`'ya Client ID'yi, `GosterilenAdres`'e sunucunun IP'sini yaz, yeniden başlat.
-4. **TCP 27041** portunu aç (`Port` ile değişir).
+3. `addons/counterstrikesharp/configs/plugins/YakinlikSesi/YakinlikSesi.json` oluşur. `DiscordNo`'ya Client ID'yi yaz, yeniden başlat. Sunucunun IP'si kendiliğinden bulunur; başka adres göstermek istersen `GosterilenAdres`'e yaz.
+4. Sunucunun kendi portunun (genelde 27015) **TCP**'si de açık olsun; oyun UDP kullandığı için ikisi birlikte çalışır. Sunucu `-usercon` (RCON) ile açılıyorsa eklenti **TCP 27041**'i kullanır, onu aç. `Port` ile değişir.
 
-**Oyuncu (bir kez):** Yukarıdaki gibi tester davetini kabul et, programı aç, **CS2** sekmesine geç. Oyunda sohbete `!ses` yaz, çıkan adresi ve kodu programa gir. Sonraki girişlerde kendiliğinden bağlanır.
+**Oyuncu (bir kez):** Yukarıdaki gibi tester davetini kabul et, programı aç, **CS2** sekmesine geç. Oyunda sohbete `!bugi ses` yaz, konsolun sohbete yazdığı adresi ve kodu programa gir. Sonraki girişlerde kendiliğinden bağlanır.
 
 - **Fısıltı / normal / bağırma:** konsola bir kez `bind alt css_ses_mod` yaz, Alt'a basınca değişir.
 - **Ayarlar:** `@css/config` yetkisi olan `!sesayar` yazınca liste konsola gelir, `!sesayar Normal 1200` değiştirir. Mesafeler, karşı takım, ölüler, takımın her yerden duyulması, arkadan ve duvar arkasından gelen ses, raunt sonu buradadır. Duvar arkası yalnız Valve'ın haritalarında kısılır (cs_italy ve ar_pool_day hariç); Workshop haritalarında duvar sayılmaz.

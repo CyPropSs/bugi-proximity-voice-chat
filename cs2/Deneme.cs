@@ -25,6 +25,11 @@ public partial class YakinlikSesi
         foreach (var p in Utilities.GetPlayers()) { Tani(p); c.ReplyToCommand($"KOD {p.Slot} {kapi.KodVer(p.Slot, Kimlik(p)!.Value.Item1)} {p.TeamNum} {p.PawnIsAlive}"); }
     }
 
+    // Botu istemci gibi konustur: ys_yaz <slot> css_bugi ses
+    [ConsoleCommand("ys_yaz")]
+    [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
+    public void DYaz(CCSPlayerController? _, CommandInfo c) => P(c, 1).ExecuteClientCommandFromServer(c.ArgString[c.GetArg(1).Length..].Trim());
+
     // ys_koy <slot> <kime gore slot> <ileri> <sag> <yukari>
     [ConsoleCommand("ys_koy")]
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]

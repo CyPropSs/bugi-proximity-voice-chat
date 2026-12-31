@@ -32,12 +32,12 @@ static class Uc
         return s.Trim();
     }
 
-    // CS2: oyundaki !ses koduyla bir kez eslesilir
+    // CS2: oyundaki !bugi ses koduyla bir kez eslesilir
     static void Esles()
     {
         while (Kopru.Cs2Secili && Cs2.Kayitli() == null)
         {
-            string adres = Sor("CS2 sunucusunun adresi: "), kod = Sor("Oyunda !ses yazınca çıkan kod: ");
+            string adres = Sor("CS2 sunucusunun adresi: "), kod = Sor("Oyunda !bugi ses yazınca çıkan kod: ");
             if (!Cs2.AdresGecerli(adres)) { Console.WriteLine("Adres geçersiz. Örnek: 1.2.3.4"); continue; }
             try { cs2No = Cs2.Esles(adres, kod); }
             catch (System.IO.IOException e) { Console.WriteLine(e.Message); }

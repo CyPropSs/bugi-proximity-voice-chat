@@ -46,7 +46,7 @@ try:
         bekle(lambda: masada(pencere)); bak("acilista Garry's Mod secili", bekle(lambda: len(kutular()) == 1)); resim("cs2_gmod.png")
         bak("CS2 sekmesi adres ve kod ister", tekrar("CS2") and bekle(lambda: len(kutular()) == 2)); resim("cs2_esles.png")
         kutular("bozuk adres!", KOD); tekrar("Eşleş"); bak("bozuk adres sunucuya gitmez", "geçersiz" in uyari() and not istek)
-        kutular(ADRES, "000000"); tekrar("Eşleş"); u = uyari(); bak("yanlis kod sebebiyle soylenir", "!ses" in u, (u, istek))
+        kutular(ADRES, "000000"); tekrar("Eşleş"); u = uyari(); bak("yanlis kod sebebiyle soylenir", "!bugi ses" in u, (u, istek))
         kutular(ADRES, KOD); tekrar("Eşleş"); bak("sunucunun uygulama numarasi kutuya gelir, onaysiz baglanmaz", bekle(lambda: kutular() == [NO]) and not komut)
         tekrar("Kaydet ve bağlan"); bekle(lambda: len(govde) == 1); tekrar()
     else:

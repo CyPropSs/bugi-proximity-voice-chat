@@ -1,11 +1,14 @@
 // Bugi Proximity Voice Chat, CS2 sunucu eklentisi: oyuncularin yerini programlarina yollar, program Discord'daki sesleri ona gore kisar.
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes.Registration;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
+using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Extensions;
 using Microsoft.Extensions.Logging;
 
@@ -28,7 +31,7 @@ public partial class YakinlikSesi : BasePlugin, IPluginConfig<Ayarlar>
     readonly bool[,] arada = new bool[64, 64];
     Duvar? duvar;       // haritanin duvarlari; okunamazsa duvar arkasi kisilmaz
     Kapi kapi = null!;
-    int tik;
+    int tik, port;
     bool rauntBitti, isinma;
 
     public override void Load(bool hotReload)
@@ -40,8 +43,10 @@ public partial class YakinlikSesi : BasePlugin, IPluginConfig<Ayarlar>
         RegisterListener<Listeners.OnClientDisconnect>(s => { kapi.Oyuncular.TryRemove(s, out _); kapi.Kes(s); mod[s] = 1; });
         RegisterEventHandler<EventRoundEnd>((_, _) => { rauntBitti = true; return HookResult.Continue; });
         RegisterEventHandler<EventRoundPrestart>((_, _) => { rauntBitti = false; return HookResult.Continue; });
-        try { kapi.Ac(); Logger.LogInformation("[Ses] {A}:{P} dinleniyor", Config.Adres, Config.Port); }
-        catch (Exception e) { Logger.LogError("[Ses] {A}:{P} acilamadi: {M}", Config.Adres, Config.Port, e.Message); }
+        // RCON da oyunun portunda TCP dinler, ikisi birlikte calismaz
+        port = Config.Port != 0 ? Config.Port : Environment.GetCommandLineArgs().Contains("-usercon") ? 27041 : ConVar.Find("hostport")?.GetPrimitiveValue<int>() ?? 27015;
+        try { kapi.Ac(port); Logger.LogInformation("[Ses] {A}:{P} dinleniyor", Config.Adres, port); }
+        catch (Exception e) { Logger.LogError("[Ses] {A}:{P} acilamadi: {M}", Config.Adres, port, e.Message); }
     }
     public override void Unload(bool hotReload) => kapi.Kapat();
     void HaritaBasi(string harita)
@@ -145,14 +150,40 @@ public partial class YakinlikSesi : BasePlugin, IPluginConfig<Ayarlar>
         }
     }
 
-    [ConsoleCommand("css_ses", "Ses programina yazilacak kod")]
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct SteamIp { public uint V4; readonly uint b, c, d; public int Tur; }      // SteamIPAddress_t, Tur 0 = IPv4
+
+    // Steam'in bu sunucu icin gordugu adres; Steam'e baglanmadiysa null
+    static unsafe string? InternetIp()
+    {
+        if (!NativeLibrary.TryLoad(OperatingSystem.IsWindows() ? "steam_api64.dll" : "libsteam_api.so", out nint steam)
+            || !NativeLibrary.TryGetExport(steam, "SteamAPI_SteamGameServer_v015", out nint al)
+            || !NativeLibrary.TryGetExport(steam, "SteamAPI_ISteamGameServer_GetPublicIP", out nint ipAl)) return null;
+        nint sunucu = ((delegate* unmanaged[Cdecl]<nint>)al)();
+        if (sunucu == 0) return null;
+        var ip = ((delegate* unmanaged[Cdecl]<nint, SteamIp>)ipAl)(sunucu);
+        return ip.Tur != 0 || ip.V4 == 0 ? null : $"{ip.V4 >> 24}.{ip.V4 >> 16 & 255}.{ip.V4 >> 8 & 255}.{ip.V4 & 255}";
+    }
+
+    readonly long[] yazdi = new long[64];
+
+    // Sohbette !bugi ses. Yanit sunucu konsolundan soylenir, herkes gorur: kod yalniz sahibinin IP'sinden gecer
+    [ConsoleCommand("css_bugi", "css_bugi ses: ses programina yazilacak kod")]
     [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)]
     public void SesKomutu(CCSPlayerController? p, CommandInfo c)
     {
+        if (!c.GetArg(1).Equals("ses", StringComparison.OrdinalIgnoreCase)) { c.ReplyToCommand("[Ses] Kod için !bugi ses yaz."); return; }
         if (p == null || Kimlik(p) is not { } k) { c.ReplyToCommand("[Ses] Steam kimliğin henüz gelmedi, birazdan yeniden yaz."); return; }
         Tani(p);
-        string adres = Config.GosterilenAdres != "" ? Config.GosterilenAdres : "bu sunucunun IP'si" + (Config.Port == 27041 ? "" : ", port " + Config.Port);
-        c.ReplyToCommand($"[Ses] Programın CS2 sekmesine yaz. Adres: {adres}   Kod: {kapi.KodVer(p.Slot, k.Item1)}   (3 dakika geçerli)");
+        string adres = Config.GosterilenAdres != "" ? Config.GosterilenAdres : InternetIp() ?? "sunucunun IP'si";
+        if (!adres.Contains(':')) adres += ":" + port;
+        string kod = $"ses programına yaz: Adres: {adres}   Kod: {kapi.KodVer(p.Slot, k.Item1)}   (3 dakika geçerli)";
+        // IP denetimi kapaliysa sohbette gorunen kodu herkes kullanabilirdi
+        if (!Config.YalnizOyuncuIp) { c.ReplyToCommand("[Ses] " + kod); return; }
+        if (Environment.TickCount64 - yazdi[p.Slot] < 5000) return;     // sohbeti doldurmasin
+        yazdi[p.Slot] = Environment.TickCount64;
+        // Oyuncu adi sunucu konsoluna gidiyor: ; ya da " ile komut kacirilmasin
+        Server.ExecuteCommand($"say {Regex.Replace(p.PlayerName, @"[^\p{L}\p{N} _-]", "").Trim()}, {kod}");
     }
 
     [ConsoleCommand("css_ses_mod", "Fisilti / normal / bagirma. Tusa baglamak icin: bind alt css_ses_mod")]

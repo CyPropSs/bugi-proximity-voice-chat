@@ -10,7 +10,7 @@ using System.Threading;
 
 class Cs2
 {
-    const int Port = 27041;
+    const int Port = 27015;
     const string Girmedi = "Sunucu yanıt vermedi: önce CS2'de sunucuya gir";
     readonly string adres, anahtar;
     public volatile string Ben;                     // Discord numarasi; belli olunca baglanilir
@@ -79,13 +79,13 @@ class Cs2
 
     static string Anlat(string y)
     {
-        if (y == "HATA kod") return "Kod yanlış ya da süresi dolmuş, oyunda !ses yazıp yenisini al";
+        if (y == "HATA kod") return "Kod yanlış ya da süresi dolmuş, oyunda !bugi ses yazıp yenisini al";
         if (y == "HATA anahtar") return "Sunucu bu programı tanımıyor, \"Sunucuyu değiştir\"den yeniden eşleş";
         if (y == "HATA discord") return "Bu Discord hesabı oyunda başka birinde açık";
         return Girmedi;
     }
 
-    // Oyundaki !ses koduyla bir kez eslesir, sonra kendiliginden baglanir. Sunucunun verdigi uygulama numarasini dondurur (yoksa null).
+    // Oyundaki !bugi ses koduyla bir kez eslesir, sonra kendiliginden baglanir. Sunucunun verdigi uygulama numarasini dondurur (yoksa null).
     public static string Esles(string adres, string kod)
     {
         var c = Baglan(adres);

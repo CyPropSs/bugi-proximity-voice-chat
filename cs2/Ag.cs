@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace YakinlikSesi;
 
 // Oyuncularin programlariyla konusan kapi. Oyunun API'sine hic dokunmaz; oyuncu listesini oyun tarafi Oyuncular'a yazar.
-//   program:  "ESLES <!ses kodu>"            eklenti:  "ANAHTAR <32 hane> <Discord uygulama no ya da 0>", kapanir
+//   program:  "ESLES <!bugi ses kodu>"            eklenti:  "ANAHTAR <32 hane> <Discord uygulama no ya da 0>", kapanir
 //   program:  "BAGLAN <anahtar> <discord>"   eklenti:  "TAMAM", sonra degisince (en az 2 sn'de bir) bir satir:
 //     dinleyen;kisi;kisi...   dinleyen = "x y z bakis arka% ust_alt%" ya da "-"    kisi = "discord seviye" ya da "discord x y z menzil duvar% en_az%"
 // Sunucuda oynamayanin IP'sine hic yanit verilmez. Duyma mesafesi disindakinin konumu gitmez, yalniz "discord 0".
@@ -34,12 +34,12 @@ public partial class Kapi(Func<Ayarlar> ayar, string anahtarDosyasi)
     static Dictionary<ulong, string> Oku(string yol)
     {
         try { return JsonSerializer.Deserialize<Dictionary<ulong, string>>(File.ReadAllText(yol)) ?? new(); }
-        catch (Exception e) when (e is IOException or JsonException) { return new(); }      // yok ya da bozuk: oyuncular yeniden !ses yazar
+        catch (Exception e) when (e is IOException or JsonException) { return new(); }      // yok ya da bozuk: oyuncular yeniden !bugi ses yazar
     }
 
-    public void Ac()
+    public void Ac(int port)
     {
-        dinle = new TcpListener(IPAddress.Parse(ayar().Adres), ayar().Port);
+        dinle = new TcpListener(IPAddress.Parse(ayar().Adres), port);
         dinle.Start(32);
         _ = Kabul(dinle);
     }
@@ -52,6 +52,8 @@ public partial class Kapi(Func<Ayarlar> ayar, string anahtarDosyasi)
 
     public string KodVer(int slot, ulong steam)
     {
+        // Yeniden yazan, kullanilmamis kodunu geri alir: programa girerken degismesin
+        foreach (var k in kodlar) if (k.Value.Slot == slot && k.Value.Steam == steam && k.Value.Son > DateTime.UtcNow && kodlar.TryUpdate(k.Key, (slot, steam, DateTime.UtcNow.AddMinutes(3)), k.Value)) return k.Key;
         foreach (var k in kodlar) if (k.Value.Slot == slot || k.Value.Son < DateTime.UtcNow) kodlar.TryRemove(k);
         string kod;
         do kod = RandomNumberGenerator.GetInt32(1000000).ToString("D6"); while (!kodlar.TryAdd(kod, (slot, steam, DateTime.UtcNow.AddMinutes(3))));
