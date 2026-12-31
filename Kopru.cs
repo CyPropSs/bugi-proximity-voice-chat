@@ -462,8 +462,10 @@ class Kopru
         lock (konusan)
             foreach (string k in konusan)
             {
-                int s, y;
-                if (oyunda == null || !oyunda.TryGetValue(k, out s) || !yonler.TryGetValue(k, out y)) continue;
+                int s, y = 0;
+                if (oyunda == null) continue;
+                if (oyunda.TryGetValue(k, out s)) yonler.TryGetValue(k, out y);
+                else if (!okunan.TryGetValue(k, out s)) continue;       // okunan'da kendi sesimiz yok; oyunda olmayan ortadan sayilir
                 toplam += y / 100.0 * s * s;
                 agirlik += s * s;
             }

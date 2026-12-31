@@ -202,6 +202,8 @@ try:
         ses(f"{A} 80 100", f"{B} 0 -100"); t = time.time(); bak("saga gecince saga kayar", bekle(lambda: kanal[-1] == "15 100"), f"{kanal[-1]}, {time.time() - t:.2f} sn")
         ses(f"{A} 80 100", f"{B} 80 -100"); bak("iki yandan esit konusma ortada", bekle(lambda: kanal[-1] == "100 100"), kanal[-1])
         ses(f"{A} 80 100", f"{B} 20 -100"); bak("gur olan agir basar", bekle(lambda: kanal[-1].endswith(" 100") and int(kanal[-1].split()[0]) < 40), kanal[-1])
+        ses(f"{A} 100 100"); bak("oyunda olmayan ayni anda konusunca ses onu da ortaya ceker", bekle(lambda: kanal[-1].endswith(" 100") and 50 <= int(kanal[-1].split()[0]) <= 65), kanal[-1])
+        olay.append(("SPEAKING_START", BEN)); olay.append(("SPEAKING_STOP", B)); bak("kendi konusmamiz yonu degistirmez", bekle(lambda: kanal[-1] == "15 100"), kanal[-1]); olay.append(("SPEAKING_STOP", BEN)); olay.append(("SPEAKING_START", B))
         ses(f"{A} 80", f"{B} 0"); bak("yon yazmayan oyunda ortada", bekle(lambda: kanal[-1] == "100 100"), kanal[-1]); ses(f"{A} 80 -100", f"{B} 0 0"); bekle(lambda: kanal[-1] == "100 15")
     olay.append(("SPEAKING_STOP", A)); bak("susan silinir", bekle(lambda: konusan() == [B], 4), konusan())
     if sesli: bak("kimse konusmayinca ortaya doner", bekle(lambda: kanal[-1] == "100 100", 3), kanal[-1])
