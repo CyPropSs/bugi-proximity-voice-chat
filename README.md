@@ -57,7 +57,7 @@ Discord herkesin sesini tek parça verir. Bu yüzden biri solda biri sağda ayn�
 Program Discord'un sesini alır, bir yapay zekâ modeli konuşanlardan birinin sesini ayırır ve ikisi kendi yönünden çalınır. İki kulağın toplamı her zaman Discord'un kendi sesidir, model yalnız sağa sola dağıtmak için kullanılır. Her şey kendi bilgisayarında olur: ses kaydedilmez, hiçbir yere gönderilmez.
 
 - Açıkken bütün Discord sesi yaklaşık 0,2 saniye geç gelir.
-- Birlikte konuşulurken yaklaşık 2 işlemci çekirdeği, sürekli 350 MB bellek kullanır. Bilgisayar yetişemezse kendini kapatır.
+- Birlikte konuşulurken 1-2 işlemci çekirdeği, sürekli 350 MB bellek kullanır. Bilgisayar yetişemezse kendini kapatır.
 - Bir kişi önce birkaç saniye tek başına konuşmalı ki sesi tanınsın. O zamana kadar eskisi gibi çalışır.
 - Üç ve daha çok kişi aynı anda konuşursa yalnız biri ayrılır. Birbirine çok benzeyen iki ses ayrılmaz.
 - **Kulaklık kullan:** hoparlörde Discord'un yankı engelleyicisi bu sesi tanımaz, arkadaşların kendini duyabilir. Ekranının tamamını sesli paylaşırsan arkadaşlarının sesi de yayına girer; yalnız oyun penceresini paylaş.
