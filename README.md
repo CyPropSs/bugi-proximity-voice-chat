@@ -48,7 +48,7 @@ Program henüz imzalı değil, Windows da az indirilen imzasız programlarda bu 
 ## Ne yapar, ne yapmaz
 
 - Oyuna dokunmaz: yalnız kendi klasöründeki metin dosyalarını okur ve yazar.
-- Yalnız **senin** duyduğun sesi değiştirir, başkasının mikrofonuna dokunmaz. Oyunda susturma tuşuna basarsan **senin** Discord mikrofonunu ya da kulaklığını kapatır, tekrar basınca açar. Oyunda "bas konuş" açıksa tuşa basmadığın sürece Discord mikrofon seviyeni 0 yapar. Kapanınca Discord eski haline döner.
+- Yalnız **senin** duyduğun sesi değiştirir, başkasının mikrofonuna dokunmaz. Oyunda susturma tuşuna basarsan **senin** Discord mikrofonunu ya da kulaklığını kapatır, tekrar basınca açar. Oyunda "bas konuş" açıksa tuşa basmadığın sürece Discord mikrofon seviyeni 0 yapar. Kapanınca Discord eski haline döner. Kişilerin Discord'daki ses düzeyini ayar klasöründeki `sesler.txt`'de tutar; program aniden kapanırsa sonraki açılışta geri koyar.
 - Dışarıdan kimse bağlanamaz: port açmaz, bilgisayarlar birbirine bağlanmaz.
 - Discord'un sol ve sağ hoparlör seviyesini konuşanın yönüne göre ayarlar (yalnız Windows). Discord kişileri ayrı ayrı yana kaydıramadığı için iki kişi aynı anda konuşursa ses, daha gür olana kayar. Program kapanınca eşitlenir.
 - Ses dinlemez, kaydetmez; kimin konuştuğunu Discord bildirir, oyun onun başında simge gösterir. İnternette yalnız `discord.com`'a bağlanır, o da giriş izni için. Veri toplamaz.
