@@ -41,7 +41,7 @@ CS2'de sunucuya bir eklenti kurulur, oyuncular oyuna hiçbir şey kurmaz. Yalnı
 1. Sunucuda [Metamod](https://www.sourcemm.net/downloads.php?branch=dev) ve [CounterStrikeSharp](https://docs.cssharp.dev/) kurulu olsun.
 2. Releases'taki `YakinlikSesi-cs2.zip`'i sunucunun `game/csgo` klasörüne aç, sunucuyu yeniden başlat.
 3. `addons/counterstrikesharp/configs/plugins/YakinlikSesi/YakinlikSesi.json` oluşur. `DiscordNo`'ya Client ID'yi yaz, yeniden başlat. Sunucunun IP'si kendiliğinden bulunur; başka adres göstermek istersen `GosterilenAdres`'e yaz.
-4. Sunucunun kendi portunun (genelde 27015) **TCP**'si de açık olsun; oyun UDP kullandığı için ikisi birlikte çalışır. Sunucu `-usercon` (RCON) ile açılıyorsa eklenti **TCP 27041**'i kullanır, onu aç. `Port` ile değişir.
+4. **TCP 27041** portunu aç (`Port` ile değişir; oyunun kendi portu olmaz, CS2 onu kullanıyor).
 
 **Oyuncu (bir kez):** Yukarıdaki gibi tester davetini kabul et, programı aç, **CS2** sekmesine geç. Oyunda sohbete `!bugi ses` yaz, konsolun sohbete yazdığı adresi ve kodu programa gir. Sonraki girişlerde kendiliğinden bağlanır.
 

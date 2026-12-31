@@ -15,7 +15,7 @@ public class Ayarlar : BasePluginConfig
 {
     // Yalniz dosyadan: sunucu yeniden acilinca gecerli
     public string Adres { get; set; } = "0.0.0.0";
-    public int Port { get; set; } = 0;                         // 0 = oyunun portu (oyun UDP, kapi TCP); RCON aciksa 27041
+    public int Port { get; set; } = 27041;                     // oyunun portu olmaz: CS2 onun TCP'sini RCON icin kendisi dinler
     public string GosterilenAdres { get; set; } = "";          // bos = sunucunun internet IP'si kendiliginden bulunur
     public string DiscordNo { get; set; } = "";
     // Kapatirsan sunucuda olmayan da kapiyi calabilir; yalniz interneti her baglantida baska IP'den cikan oyuncu varsa kapat

@@ -10,7 +10,7 @@ using System.Threading;
 
 class Cs2
 {
-    const int Port = 27015;
+    const int Port = 27041;
     const string Girmedi = "Sunucu yanıt vermedi: önce CS2'de sunucuya gir";
     readonly string adres, anahtar;
     public volatile string Ben;                     // Discord numarasi; belli olunca baglanilir

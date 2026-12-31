@@ -37,9 +37,9 @@ public partial class Kapi(Func<Ayarlar> ayar, string anahtarDosyasi)
         catch (Exception e) when (e is IOException or JsonException) { return new(); }      // yok ya da bozuk: oyuncular yeniden !bugi ses yazar
     }
 
-    public void Ac(int port)
+    public void Ac()
     {
-        dinle = new TcpListener(IPAddress.Parse(ayar().Adres), port);
+        dinle = new TcpListener(IPAddress.Parse(ayar().Adres), ayar().Port);
         dinle.Start(32);
         _ = Kabul(dinle);
     }

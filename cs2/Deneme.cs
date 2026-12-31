@@ -25,10 +25,10 @@ public partial class YakinlikSesi
         foreach (var p in Utilities.GetPlayers()) { Tani(p); c.ReplyToCommand($"KOD {p.Slot} {kapi.KodVer(p.Slot, Kimlik(p)!.Value.Item1)} {p.TeamNum} {p.PawnIsAlive}"); }
     }
 
-    // Botu istemci gibi konustur: ys_yaz <slot> css_bugi ses
+    // !bugi ses'in yaptigi: ys_yaz <slot>. CounterStrikeSharp SteamID'siz botun komutunu kabul etmiyor
     [ConsoleCommand("ys_yaz")]
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
-    public void DYaz(CCSPlayerController? _, CommandInfo c) => P(c, 1).ExecuteClientCommandFromServer(c.ArgString[c.GetArg(1).Length..].Trim());
+    public void DYaz(CCSPlayerController? _, CommandInfo c) => KodSoyle(P(c, 1), s => c.ReplyToCommand(s));
 
     // ys_koy <slot> <kime gore slot> <ileri> <sag> <yukari>
     [ConsoleCommand("ys_koy")]
